@@ -92,7 +92,7 @@ describe('the mode', () => {
 
 describe('what runs where', () => {
   it('a command of the server does not run offline, and says how to switch', () => {
-    expect(gate(getCommand('namespaces')!, session({ mode: 'offline' }))).toMatch(/needs the LINEA server, and linea is offline.*mode server/);
+    expect(gate(getCommand('admin namespaces')!, session({ mode: 'offline' }))).toMatch(/needs the LINEA server, and linea is offline.*mode server/);
     expect(gate(getCommand('remote')!, session({ mode: 'offline' }))).toBeDefined();
   });
 
@@ -104,7 +104,7 @@ describe('what runs where', () => {
   });
 
   it('prints where it worked for a command of the server', async () => {
-    const outcome = await execute({ tokens: ['namespaces', '--offline'], session: session({ mode: 'server', authed: true }), hooks: hooks() });
+    const outcome = await execute({ tokens: ['admin namespaces', '--offline'], session: session({ mode: 'server', authed: true }), hooks: hooks() });
     expect(outcome.code).toBe(1);
     expect(outcome.context).toBe('○ offline (this command) · this machine only');
   });

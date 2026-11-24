@@ -78,6 +78,10 @@ export interface CommandContext {
   print: (text: string, kind?: 'output' | 'info' | 'error') => void;
   /** the window only: show (or, with null, close) a panel over the conversation; one-shot commands have none and only print */
   dialog?: (view: DialogView | null) => void;
+  /** the window only: the guided way to make an SPL, a module or a metamodel (`spl new` with no name) */
+  wizard?: (mode: 'spl' | 'module' | 'metamodel' | 'product') => void;
+  /** the window only: show a file in the code panel, at a line */
+  showFile?: (file: string, line?: number) => void;
   /** what a command can say to a program (`--json`) besides what it says to a person */
   data?: (value: unknown) => void;
   /** says when the person gave up waiting (Esc in the window): a command marked `cancellable` stops what it started */
@@ -103,8 +107,17 @@ export interface Command {
   /** it still works, but is not listed: what it did is part of another command now (`spl modules` is in `spl show`) */
   hidden?: boolean;
   /** what its argument is, for completion: a product of the SPL you are in, an SPL (of LINEA or here), a place `cd` goes to, a file */
-  arg?: 'product' | 'spl' | 'place' | 'file';
-  /** what the flags are, for /help (the parsing is the command's own) */
+  arg?: 'product' | 'spl' | 'place' | 'file' | 'line' | 'module' | 'metamodel' | 'target' | 'module+' | 'splmodule' | 'hostmodule' | 'hostmetamodel' | 'command';
+  /** the few words its first argument can be (`mode server|offline`): offered when it is typed */
+  choices?: string[];
+  /**
+   * What the flags are, for `help` and completion (the parsing is the command's own): `--name`, `--name <arg>`, `--name a|b|c` (the
+   * values it takes, offered when typing), each with an optional note in parentheses: `--repo (the git host, not LINEA)`.
+   */
   flags?: string[];
+  /** a few lines of how it is used, shown by `<command> --help` */
+  examples?: string[];
+  /** more than the summary can say, shown by `<command> --help` */
+  description?: string;
   run: (ctx: CommandContext) => Promise<CommandOutput> | CommandOutput;
 }

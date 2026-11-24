@@ -23,7 +23,7 @@ describe('spl new, product new and generate', () => {
     const session = makeSession(workdir);
 
     // an SPL, and the session is in it
-    expect(await run(session, 'spl new', 'Shop', '--plain', '--local')).toContain('Created Shop');
+    expect(await run(session, 'spl new', 'Shop', '--kind', 'plain', '--local')).toContain('Created Shop');
     const lineDir = session.cwd!;
     expect(lineDir).toBe(path.join(workdir, 'Shop'));
 

@@ -11,6 +11,8 @@ linea open                        # VS Code, with the SPL and the modules it use
 linea check                       # do the modules fit? do the products' models?
 linea push -m "Add reports"       # checks, commits, pushes a branch and opens the merge/pull request
 linea open --web                  # the same SPL in the web interface
+linea view src/app.tsx            # any file, with its syntax highlighted
+linea spl graph                   # what the SPL uses, drawn
 ```
 
 Every command works in two ways, with the same words: as `linea <command>` in a shell (scripts, CI), and as `<command>` (or
@@ -79,7 +81,7 @@ renewed (`login` again). That line is the status bar of the window, the top of t
 prints on stderr before it runs (never with `--json`, and never on stdout, so scripts read the same output as before).
 
 - `mode` shows it; `mode server` / `mode offline` choose it (kept between runs). `login` makes it `server` and says so.
-- `--offline` makes one command offline (`--local` still works, and is the same). `LINEA_MODE=server|offline` does it for one run.
+- `--offline` makes one command offline. `LINEA_MODE=server|offline` does it for one run.
 - **linea never switches by itself.** A command that needs the server says so offline (`✗ product logs needs the LINEA server, and linea
   is offline … Switch: mode server`); in server mode with no sign-in, `spl list`, `spl new` and `product new` refuse and say `login`
   (or `--offline`) instead of quietly doing the local thing. If the server cannot be reached, it says so and suggests `mode offline`.
@@ -90,7 +92,7 @@ prints on stderr before it runs (never with `--json`, and never on stdout, so sc
 ## One server, several remotes
 
 A LINEA server connects to **remotes** (git hosts): its own git (**LINEA git**, `local`), **GitLab** and **GitHub**, any of them on. You
-point linea at one server (`server <url>`; `server` shows it and the remotes it has; changing it signs you out, so it asks for `--yes`).
+point linea at one server (`config server <url>`; `remote` shows the remotes it has; changing it signs you out, so it asks for `--yes`).
 
 | Command | What it does |
 |---|---|
@@ -136,7 +138,7 @@ server hands over once (`/api/users/git-credentials`). `--device` and the server
 lists `code` and `token` per remote); an older one answers with a clear message, and `login --token` still gives git access there.
 
 A **personal token** is kept **per remote** and over whatever the server says later, so `remote use` back to that remote gives it again.
-It is never printed. Git access belongs to the server it came from: `server <other-url>` leaves the other's behind, and `doctor` says
+It is never printed. Git access belongs to the server it came from: `config server <other-url>` leaves the other's behind, and `doctor` says
 where the access in use comes from.
 
 The access is also what `git` uses: a clone is configured with `linea` as its credential helper for that host, so a plain `git push`
@@ -166,20 +168,23 @@ Anything marked `local` or `cloud` works only there.
 | `push [-m message] [--direct] [--no-check]` | check, commit, push a branch `linea/<you>/<what>` and open the merge/pull request. An SPL made here is uploaded first. `--direct` pushes to the default branch |
 | `open [what] [--editor name] [--print]` | the SPL (as a VS Code workspace with its modules), a product, `shop:datamodel`, `fm`, a module, a path |
 | `open --web`, `open --repo` | the same thing in the LINEA web interface, or on the GitLab/GitHub page |
+| `open --folder`, `--terminal`, `--path` | show it in the file manager, open a terminal in it, copy its path |
+| `view <file>[:line] [--lines a-b] [--plain]` | the file with its syntax highlighted: in the window, in the code panel; in a shell, printed with colours and line numbers (neither when piped) |
 
-Some commands were folded into others and no longer appear in `help`: `clone`, `pull` and `link` are used by `get` and `push` (they are not commands of their own); `web` and `repo` are `open --web` and `--repo`; `profile` is `remote`; `spl modules` is in `spl show`; `product models` and `product conflicts` are in `product show`; `fm edit` is `open fm`; `module clone` is `get gitlab:group/project`. (`fm convert` no longer exists.)
+Names that were folded into others (`clone`, `pull`, `link`, `web`, `repo`, `browse`, `reveal`, `copy`, `terminal`, `server`, `publish`, `fm metric`, `fm edit`, `reconcile`, `namespaces`…) no longer exist: typing one says what to type instead (see *Renamed in 0.2*).
 
 ### SPLs, the feature model and products
 
 | | |
 |---|---|
+| `spl graph [spl] [--tree]` | what the SPL uses and who requires what, drawn as boxes (or a tree): the same graph as the web interface's composition view |
 | `spl list`, `spl show [spl]` | your SPLs, here and on LINEA in one list, coloured by where each is (green: here and on LINEA, yellow: only here, cyan: only on LINEA); what one is made of (for one of modules: the modules it names and what they bring in), its products, and whether LINEA has it |
-| `spl new <name> [--modules gitlab:g/m,…] [--plain] [--offline]` | made of modules by default; `--plain` is the classic kind (a feature model and nothing else: the data model and the sensors are metamodels of modules). In server mode, signed in, it is made on LINEA (on the remote you work on) and comes to your folder; offline (or `--offline`) it is made here |
+| `spl new [name] [--kind modular\|project\|plain] [--modules a,b] [--metamodels a,b] [--offline]` | made of modules by default; `--plain` is the classic kind (a feature model and nothing else: the data model and the sensors are metamodels of modules). In server mode, signed in, it is made on LINEA (on the remote you work on) and comes to your folder; offline (or `--offline`) it is made here |
 | `spl add <module> [range]`, `spl remove <module>` | choose the modules; what they need comes with them |
 | `spl update [module]` | take the newest versions the ranges allow and pin them in `linea.lock.json` |
 | `spl delete <spl> --yes` | delete it from this machine (irreversible, products included); LINEA keeps its own copy |
 | `check [product\|module\|metamodel]` | an SPL (its modules fit), a product (its models and features fit) or a package, by what you name or where you are |
-| `fm show\|convert\|analyze\|metric` | the feature model (to change it: `open fm`) |
+| `fm show\|analyze [--metric name]` | the feature model (to change it: `open fm`) |
 | `product new <name> [--features A,B] [--from spec.json] [--offline]` | a product; in an SPL that is on LINEA it is made there and comes into the folder. For an SPL of modules it starts with a model of each metamodel it needs |
 | `product list\|show\|rename\|delete` | the products of the SPL you are in (here, on this machine); `show` has its features, its models and what is missing, and the merge requests LINEA knows of |
 | `product features <product> [--add A,B] [--remove C]` | the features a product selects |
@@ -195,18 +200,19 @@ Some commands were folded into others and no longer appear in `help`: `clone`, `
 |---|---|
 | `module list [search] [--remote]` | those of your workspace, or on your git host |
 | `module show <name\|location>` | versions, what it requires and offers, and which SPLs use it |
-| `module new <name>` | make one in your workspace |
+| `module new [name] [--requires a,b]` | make one in your workspace, needing the modules and metamodels you name. In the window, `module new` alone guides you |
 | `get gitlab:group/project \| github:owner/repo` | get one of the host to change it (a module or a metamodel, whichever it is) |
 | `module check [name]` | check it on its own, as the registry does before publishing |
 | `module publish [name] [--bump patch\|minor\|major] [--to group-or-owner] [--dry-run]` | check, raise the version, and publish it as a tag `vX.Y.Z` |
-| `publish <group or owner> [name]` | publish everything in the workspace |
+| `module publish --all --to <group or owner>` | publish every module of the workspace (`metamodel publish --all` for the metamodels) |
+| `module graph [name]`, `metamodel graph [name]` | what it requires, drawn, and which SPLs use it |
 
 `metamodel …` is the same list. A package is used from an SPL by its location, `gitlab:group/project` or `github:owner/repo`;
 `--remote` shows what is on the host.
 
 ### On the server
 
-`reconcile spls|products`, `namespaces`, `product logs`, `product pipeline`, `product changes`, `product deployment`, `product rollback`; they need you signed in and say so when you are not.
+`admin reconcile spls|products`, `admin namespaces`, `product logs`, `product pipeline`, `product changes`, `product deployment`, `product rollback`; they need you signed in and say so when you are not.
 
 ## Scripts and CI
 
@@ -259,13 +265,49 @@ with the suggested commands first and what each does *right now*; `/` on its own
 |---|---|
 | Tab, Enter | complete the highlighted suggestion (Enter runs the line once it is a whole command) |
 | ↑ / ↓ | move through the menu; recall earlier commands when there is none |
-| `?` | the keyboard shortcuts |
-| Esc, Ctrl+U, Ctrl+W | clear the line, clear it, delete the last word |
+| `?`, Ctrl+K | the keyboard shortcuts, in a panel |
+| Esc | close the menu; a second Esc clears the line |
+| Ctrl+U, Ctrl+W | clear the line, delete the last word |
+| Ctrl+R | search the commands you typed before (kept in `~/.linea/history`, never one with a token or password) |
+| `-` | the flags of the command, and the values of a flag that has a few (`--kind `) |
 | Ctrl+L | clear the screen |
 | Ctrl+C | quit |
 
 The line under the prompt shows the SPL or product you are in, its branch, `●n` changes, `↑n` to push, `↓n` to get, and which side
 commands act on.
+
+### Creating things, guided
+
+In the window, `spl new`, `module new` and `metamodel new` with **no name** open a short wizard: the kind of SPL (modular, project or
+plain, as in the web interface), the name, what it is made of or needs (a checklist you filter by typing; **Tab** chooses, and the
+dependency graph is redrawn as you choose), and a review that ends in the command it runs, so the next one can be typed:
+
+```
+spl new gis --kind modular --modules auth,maps
+```
+
+## Syntax highlighting
+
+`view <file>` and the code panel colour files by their name: JavaScript/TypeScript, JSON, Java, HTML (also Vue and XML), CSS/SCSS,
+shell, Python and Markdown by tree-sitter grammars (the ones in `assets/tree-sitter`, plus those of OpenTUI); **UVL**, **Langium**,
+YAML, SQL, Dockerfile, INI/TOML by rules of their own; anything else gets strings, numbers and comments. The colours follow the theme
+(`config theme`). A diff in the code panel is coloured as a diff.
+
+## Renamed in 0.2
+
+One way to do each thing. The old names answer with where they went.
+
+| Was | Is now |
+|---|---|
+| `browse`, `web`, `repo`, `reveal`, `copy`, `terminal` | `open --web`, `--repo`, `--folder`, `--path`, `--terminal` |
+| `server <url>` | `config server <url>` |
+| `publish <group>` | `module publish --all --to <group>` (and `metamodel publish --all …`) |
+| `fm metric <name>`, `fm edit` | `fm analyze --metric <name>`, `open fm` |
+| `reconcile …`, `namespaces` | `admin reconcile …`, `admin namespaces` |
+| `spl new … --plain` | `spl new … --kind plain` |
+| `clone`, `pull`, `link`, `module clone`, `profile`, `online`, `offline` | `get`, `get`, `push`, `get gitlab:g/p`, `remote`, `mode server`, `mode offline` |
+
+`<command> --help` explains any command (before it asks you to sign in); a mistyped command, verb or flag says the nearest one.
 
 ## Where the logic lives
 

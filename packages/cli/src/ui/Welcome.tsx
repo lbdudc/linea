@@ -56,7 +56,7 @@ export function Welcome(props: { version: string; session: Session; state: Guide
       </text>
       <text> </text>
       <text fg={theme.muted}>Try:</text>
-      <For each={props.tips}>
+      <For each={props.tips.slice(0, 3)}>
         {(tip) => (
           <box flexDirection="row">
             <text fg={theme.brand}>{`  ${tip.command.padEnd(width())}`}</text>
@@ -65,7 +65,7 @@ export function Welcome(props: { version: string; session: Session; state: Guide
         )}
       </For>
       <text> </text>
-      <text fg={theme.faint}>{`help for everything · ? for shortcuts · Ctrl+C to quit`}</text>
+      <text fg={theme.faint}>{`help · / commands · ? keys · Ctrl+C quit`}</text>
       <Show when={props.version}>
         <text fg={theme.faint}>{`linea v${props.version}`}</text>
       </Show>

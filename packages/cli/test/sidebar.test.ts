@@ -131,3 +131,23 @@ test('the code panel marks what changed since the last commit, and shows the dif
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a copy cloned from LINEA is on both sides even when the list of what LINEA has does not name it', async () => {
+  const { writeOrigin } = await import('../src/core/gitops.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'linea-sidebar-'));
+  try {
+    for (const name of ['cloned', 'mine']) fs.mkdirSync(path.join(root, name, 'src', 'platform'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'cloned', 'shop', '.linea'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'cloned', 'shop', '.linea', 'spec.json'), '{}');
+    const origin = { name: 'cloned', provider: 'gitlab' as const, projectId: 9, webUrl: 'https://git.example/g/cloned', defaultBranch: 'main', lineId: 'L9' };
+    writeOrigin(path.join(root, 'cloned'), { kind: 'spl', ...origin });
+    writeOrigin(path.join(root, 'cloned', 'shop'), { kind: 'product', ...origin, name: 'shop', productId: 'P1' });
+    const session: Session = { baseUrl: 'http://x', authed: true, workdir: root, cwd: path.join(root, 'cloned') };
+    const model = sidebarOf(session, { workspace: root, line: { name: 'cloned', dir: path.join(root, 'cloned') } } as Parameters<typeof sidebarOf>[1], { lines: [], modules: [], metamodels: [] });
+    expect(model.lines.map((l) => [l.name, l.where])).toEqual([['cloned', 'both'], ['mine', 'here']]);
+    expect(model.lines[0]!.remote).toBe('https://git.example/g/cloned');
+    expect(model.lines[0]!.products.map((p) => [p.name, p.where])).toEqual([['shop', 'both']]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -90,7 +90,7 @@ describe('linea <command> from a shell', () => {
   it('works from the folder you are in: SPL, then product, with no names repeated', async () => {
     const ws = seededWorkspace(path.join(tmp, 'ws'));
     process.chdir(ws);
-    expect((await sh('spl', 'new', 'gis', '--plain', '--local')).code).toBe(0);
+    expect((await sh('spl', 'new', 'gis', '--kind', 'plain', '--local')).code).toBe(0);
     const line = { dir: path.join(ws, 'gis') };
 
     process.chdir(line.dir);
@@ -124,9 +124,9 @@ describe('linea <command> from a shell', () => {
 
   it('a command only the server can do asks you to sign in, and never starts without it', async () => {
     delete process.env['LINEA_TOKEN'];
-    const r = await sh('namespaces');
+    const r = await sh('admin namespaces');
     expect(r.code).toBe(1);
-    expect(r.err).toMatch(/namespaces needs the LINEA server, and linea is offline/);
+    expect(r.err).toMatch(/admin namespaces needs the LINEA server, and linea is offline/);
     expect(r.out).toBe('');
   });
 
@@ -138,23 +138,27 @@ describe('linea <command> from a shell', () => {
     expect(JSON.parse(bad.out)).toMatchObject({ ok: false });
   });
 
-  it('creates an SPL made of modules, and a plain one with --plain', async () => {
+  it('creates an SPL of each kind: modules, plain and project', async () => {
     const ws = seededWorkspace(path.join(tmp, 'ws'));
     process.chdir(ws);
     const modular = await sh('spl', 'new', 'gis', '--local');
     expect(modular.code).toBe(0);
     expect(fs.existsSync(path.join(ws, 'gis', 'spl.json'))).toBe(true);
 
-    const plain = await sh('spl', 'new', 'old', '--plain', '--local');
+    const plain = await sh('spl', 'new', 'old', '--kind', 'plain', '--local');
     expect(plain.code).toBe(0);
     // (every SPL has its spl.json now; a plain one asks for the feature metamodel only)
     expect(fs.readFileSync(path.join(ws, 'old', 'spl.json'), 'utf8')).toMatch(/"kind": "plain"/);
     expect(fs.existsSync(path.join(ws, 'old', 'src', 'platform'))).toBe(true);
 
-    // models used to be picked here; they are metamodels of modules now, and a line that asks for them is told, not given them
-    const asked = await sh('spl', 'new', 'older', '--plain', 'UML,SENSOR', '--local');
-    expect(asked.code).toBe(0);
-    expect(asked.out).toContain('--plain takes no models');
-    expect(fs.readFileSync(path.join(ws, 'older', 'src', 'platform', 'transformation.js'), 'utf8')).not.toContain('processDataModel');
+    // `--plain` was the old way to say it
+    const old = await sh('spl', 'new', 'older', '--plain', '--local');
+    expect(old.code).toBe(1);
+    expect(old.out + old.err).toContain('--kind plain');
+
+    // a project is a feature model plus metamodels
+    const project = await sh('spl', 'new', 'sens', '--kind', 'project', '--metamodels', 'common', '--local');
+    expect(project.code).toBe(0);
+    expect(fs.readFileSync(path.join(ws, 'sens', 'spl.json'), 'utf8')).toMatch(/"kind": "project"[\s\S]*file:metamodels\/common/);
   });
 });

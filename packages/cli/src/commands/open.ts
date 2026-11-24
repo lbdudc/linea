@@ -7,7 +7,7 @@ import { codeWorkspace, excludeFromGit, findEditor, launcher } from '../core/edi
 import { listLocalLines, listLocalProducts, localProductDir } from '../core/workspace.js';
 import { getLocalLineModules, isModularLine, listLocalPackages } from '../core/workspace.js';
 import { defaultDataDir, resolvePath } from '../core/workdir.js';
-import { repo, web } from './bridge.js';
+import { commandNamed } from './lookup.js';
 import type { Command, Session } from './types.js';
 
 const workdirOf = (session: Session): string => session.workdir ?? defaultDataDir();
@@ -114,17 +114,22 @@ export async function writeCodeWorkspace(session: Session, line: { name: string;
 
 const open: Command = {
   name: 'open',
-  summary: 'Open the SPL, product, model, module or folder you mean in your editor (VS Code and the like)',
-  usage: 'open [what] [--editor code|cursor|…] [--print] [--web] [--repo]   what: fm · <product> · <product>:<metamodel> · <module> · <path>',
-  flags: ['--editor name', '--print', '--web (LINEA in the browser)', '--repo (the GitLab/GitHub page)'],
+  summary: 'Open it in your editor, the browser, the file manager or a terminal',
+  description: 'what: fm · <product> · <product>:<metamodel> · <module> · <SPL> · <path>; nothing means where you are. With no flag it opens your editor.',
+  usage: 'open [what] [--web|--repo|--folder|--terminal|--path] [--editor name] [--print]',
+  examples: ['open', 'open shop:datamodel', 'open fm', 'open --web', 'open auth --folder'],
+  flags: ['--editor name (code, cursor… instead of the automatic one)', '--print (say what it would do)', '--web (its page in LINEA)', '--repo (its page on GitLab/GitHub)', '--folder (show it in the file manager)', '--terminal (a terminal window in it)', '--path (copy its path)'],
   arg: 'product',
   run: async (ctx) => {
     const { args, session } = ctx;
     const { positional, flags } = parseFlags(args, { value: { editor: 'e' }, bool: { print: 'p' } });
     // the same thing in the browser: its page in LINEA, or in the git host
-    if (flags['web'] || flags['repo']) {
-      const rest = args.filter((a) => a !== '--web' && a !== '--repo');
-      return (flags['web'] ? web : repo).run({ ...ctx, args: rest });
+    const others: [string, string][] = [['web', 'browse'], ['repo', 'browse'], ['folder', 'reveal'], ['terminal', 'terminal'], ['path', 'copy']];
+    for (const [flag, name] of others) {
+      if (!flags[flag]) continue;
+      // `--web` is the page in LINEA, `--repo` the one of the git host (what `browse --repo` is)
+      const rest = args.filter((a) => a !== `--${flag}`);
+      return commandNamed(name).run({ ...ctx, args: flag === 'repo' ? [...rest, '--repo'] : rest });
     }
     const where = resolveOpenTarget(session, positional[0]);
     const editor = findEditor({ preferred: flagString(flags, 'editor') ?? session.editor });

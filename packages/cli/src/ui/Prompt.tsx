@@ -6,10 +6,13 @@ import type { InputRenderable, KeyEvent } from '@opentui/core';
 import { getCommand, visibleCommands } from '../commands/registry.js';
 import { findContext } from '../core/context.js';
 import { listLocalLines, listLocalProducts } from '../core/workspace.js';
-import { commandOfTip, rankCommands, type Tip } from '../core/guide.js';
+import { commandOfTip, EVERYDAY, rankCommands, type Tip } from '../core/guide.js';
 import { describePlace, placesFrom } from '../core/places.js';
-import { refreshRemoteSplNames, remoteSplNames } from '../core/remote.js';
+import { refreshRemoteSplNames, remoteCatalog, remoteSplNames } from '../core/remote.js';
+import { listLocalPackages } from '../core/workspace.js';
 import { brief, clip } from './style.js';
+import { flagsOf } from '../core/flags.js';
+import { usageOf } from '../commands/help.js';
 import { theme } from './theme.js';
 
 interface Suggestion {
@@ -19,13 +22,15 @@ interface Suggestion {
   hint?: string;
   /** the situation calls for it */
   suggested?: boolean;
+  /** a noun with several verbs, shown as one row: Tab opens it (`spl ` lists its verbs) */
+  group?: boolean;
 }
 
 /**
  * The commands that start with what was typed, most useful first: the ones the situation calls for (they carry the reason, in place
  * of the general description), then the everyday ones, then the rest.
  */
-function commandSuggestions(prefix: string, tips: Tip[], lead = ''): Suggestion[] {
+export function commandSuggestions(prefix: string, tips: Tip[], lead = ''): Suggestion[] {
   const offered = visibleCommands();
   const byName = new Map(offered.map((c) => [c.name, c]));
   const why = new Map<string, string>();
@@ -33,9 +38,31 @@ function commandSuggestions(prefix: string, tips: Tip[], lead = ''): Suggestion[
     const name = commandOfTip(t, (n) => byName.has(n));
     if (name && !why.has(name)) why.set(name, t.why);
   }
-  return rankCommands(offered.map((c) => c.name).filter((n) => n.startsWith(prefix)), tips)
-    .slice(0, 30)
-    .map((n) => ({ label: `${lead}${n}`, insert: `${lead}${n} `, token: n, hint: why.get(n) ?? brief(byName.get(n)!.summary), suggested: why.has(n) }));
+  const ranked = rankCommands(offered.map((c) => c.name).filter((n) => n.startsWith(prefix)), tips);
+  const row = (n: string): Suggestion => ({ label: `${lead}${n}`, insert: `${lead}${n} `, token: n, hint: why.get(n) ?? brief(byName.get(n)!.summary), suggested: why.has(n) });
+  // naming the command (no space yet): what the situation calls for first, then each noun once, with its verbs on the row, so the
+  // menu is a dozen lines to choose a group from and not sixty commands; `spl ` then lists the verbs of that one
+  if (prefix.includes(' ')) return ranked.slice(0, 30).map(row);
+  const out: Suggestion[] = [];
+  const grouped = new Set<string>();
+  for (const n of ranked) {
+    const noun = n.split(' ')[0]!;
+    if (!n.includes(' ') || why.has(n)) {
+      // `/` alone: the everyday ones and the groups; the rest of the single commands come as soon as a letter is typed
+      if (prefix === '' && !why.has(n) && !(EVERYDAY as readonly string[]).includes(n)) continue;
+      out.push(row(n));
+      continue;
+    }
+    if (grouped.has(noun) || byName.has(noun)) continue;
+    grouped.add(noun);
+    const verbs = offered.filter((c) => c.name.startsWith(`${noun} `)).map((c) => c.name.slice(noun.length + 1));
+    out.push({ label: `${lead}${noun} ›`, insert: `${lead}${noun} `, token: noun, hint: verbs.join(' · '), group: true });
+  }
+  // a command that is also a noun (`remote`, `remote use`…) says it has verbs
+  return out.slice(0, 30).map((s) => {
+    const verbs = offered.filter((c) => c.name.startsWith(`${s.token} `)).map((c) => c.name.slice(s.token.length + 1));
+    return !s.group && verbs.length ? { ...s, hint: `${s.hint}  (+ ${verbs.join(', ')})` } : s;
+  });
 }
 
 interface Named {
@@ -65,6 +92,84 @@ function splsToGet(cwd: string, workdir: string, remote: readonly string[]): Nam
     ...remote.filter((n) => here.has(n)).map((name) => ({ name, hint: 'here + LINEA: update it' })),
     ...[...here].filter((n) => !onLinea.has(n)).map((name) => ({ name, hint: 'only here' })),
   ];
+}
+
+const basename = (location: string): string => location.replace(/^(file|gitlab|github):/, '').split('/').pop() ?? location;
+
+/** The names a command takes as its first word, by what it is about (the SPLs and packages of your workspace, the host's, the SPL's own modules). */
+function argSuggestions(cmd: NonNullable<ReturnType<typeof getCommand>>, partial: string, where: { cwd: string; workdir: string }): Named[] | undefined {
+  const root = findContext(where.cwd).workspace ?? where.workdir;
+  const packages = (kind: 'module' | 'metamodel'): Named[] => listLocalPackages(root).filter((p) => p.kind === kind).map((p) => ({ name: p.name, hint: `${kind} v${p.version}${p.description ? ` · ${p.description}` : ''}` }));
+  const host = (kind: 'modules' | 'metamodels'): Named[] => remoteCatalog()[kind].map((m) => ({ name: m.location, hint: `${kind === 'modules' ? 'module' : 'metamodel'} on the git host` }));
+  if (cmd.choices) return cmd.choices.map((c) => ({ name: c, hint: '' }));
+  switch (cmd.arg) {
+    case 'line':
+      return listLocalLines(root).map((l) => ({ name: l.name, hint: `SPL · ${l.dir}` }));
+    case 'module':
+      return packages('module');
+    case 'metamodel':
+      return packages('metamodel');
+    case 'module+':
+      return [...packages('module'), ...host('modules')];
+    case 'hostmodule':
+      return host('modules');
+    case 'hostmetamodel':
+      return host('metamodels');
+    case 'splmodule': {
+      // what the SPL you are in uses, as it names it
+      const line = findContext(where.cwd).line;
+      if (!line) return [];
+      try {
+        const spl = JSON.parse(fs.readFileSync(path.join(line.dir, 'spl.json'), 'utf8')) as { modules?: Record<string, string>; metamodels?: Record<string, string> };
+        return Object.entries({ ...spl.modules, ...spl.metamodels }).map(([location, range]) => ({ name: /^file:/.test(location) ? basename(location) : location, hint: `${range} · ${location}` }));
+      } catch {
+        return [];
+      }
+    }
+    case 'target': {
+      const line = findContext(where.cwd).line;
+      return [
+        ...(line ? [{ name: 'fm', hint: 'the feature model of this SPL' }, ...productsHere(where.cwd)] : []),
+        ...listLocalLines(root).map((l) => ({ name: l.name, hint: 'SPL' })),
+        ...packages('module'),
+        ...packages('metamodel'),
+      ];
+    }
+    case 'command':
+      return [...new Set(visibleCommands().map((c) => c.name.split(' ')[0]!))].map((n) => ({ name: n, hint: '' }));
+    default:
+      return undefined;
+  }
+}
+
+/** The command a line starts with, by the longest name (`spl new`, then `spl`), and how many words its name has. */
+export function commandOf(words: readonly string[]): { cmd: NonNullable<ReturnType<typeof getCommand>>; n: number } | undefined {
+  for (const n of [2, 1]) {
+    if (words.length < n) continue;
+    const cmd = getCommand(words.slice(0, n).join(' ').toLowerCase());
+    if (cmd && !cmd.hidden) return { cmd, n };
+  }
+  return undefined;
+}
+
+/** Flags of the command while one is being typed (`--ki`), and the values of a flag that has a fixed few (`--kind `). */
+function flagSuggestions(cmd: NonNullable<ReturnType<typeof getCommand>>, words: readonly string[], n: number, lead: string): { list: Suggestion[]; token: string } | undefined {
+  const flags = flagsOf(cmd);
+  if (!flags.length) return undefined;
+  const last = words[words.length - 1] ?? '';
+  const before = words.slice(0, -1).join(' ');
+  const previous = words.length - 2 >= n ? words[words.length - 2]! : '';
+  const withValues = flags.find((f) => f.name === previous && f.values);
+  if (withValues && !last.startsWith('-')) {
+    const list = withValues.values!.filter((v) => v.startsWith(last)).map((v) => ({ label: v, insert: `${lead}${before} ${v} `, token: v, hint: `${previous} ${v}` }));
+    return list.length ? { list, token: last } : undefined;
+  }
+  if (!last.startsWith('-')) return undefined;
+  const used = new Set(words.filter((w) => w.startsWith('--')));
+  const list = flags
+    .filter((f) => f.name.startsWith(last) && !used.has(f.name))
+    .map((f) => ({ label: f.name, insert: `${lead}${before} ${f.name} `, token: f.name, hint: `${f.arg ? `${f.arg}  ` : ''}${f.desc ?? ''}`.trim() }));
+  return list.length ? { list, token: last } : undefined;
 }
 
 function namedSuggestions(cmd: string, partial: string, items: Named[], lead = ''): Suggestion[] {
@@ -116,12 +221,19 @@ function buildSuggestions(value: string, tips: Tip[], where: { cwd: string; work
 
   // a whole command, then what it takes: `use gis`, `product show sh` (the command is one word or two)
   const words = text.split(' ');
+  const found = commandOf(words);
+  if (found && words.length > found.n) {
+    const flagged = flagSuggestions(found.cmd, words, found.n, lead);
+    if (flagged) return flagged;
+  }
   for (const n of [2, 1]) {
     if (words.length !== n + 1) continue;
     const cmd = getCommand(words.slice(0, n).join(' ').toLowerCase());
-    if (!cmd?.arg) continue;
+    if (!cmd || (!cmd.arg && !cmd.choices)) continue;
     const partial = words[n] ?? '';
     const canonical = cmd.name;
+    const taken = argSuggestions(cmd, partial, where);
+    if (taken) return { list: namedSuggestions(canonical, partial, taken, lead), token: partial };
     if (cmd.arg === 'place') return { list: namedSuggestions(canonical, partial, placesNear(where.cwd, where.workdir), lead), token: partial };
     if (cmd.arg === 'spl') return { list: namedSuggestions(canonical, partial, splsToGet(where.cwd, where.workdir, where.remote), lead), token: partial };
     if (cmd.arg === 'product') return { list: namedSuggestions(canonical, partial, productsHere(where.cwd), lead), token: partial };
@@ -141,6 +253,8 @@ export function Prompt(props: {
   focused?: boolean;
   /** put this in the line, as if it had been typed (a button that starts a command that needs a name); `id` tells a new one */
   prefill?: { text: string; id: number };
+  /** changes each time a button asks to search what was typed before (the same as Ctrl+R) */
+  historySearch?: number;
 }) {
   const size = useTerminalDimensions();
   const [value, setValue] = createSignal('');
@@ -156,13 +270,34 @@ export function Prompt(props: {
       void refreshRemoteSplNames().then(() => setRemoteTick((t) => t + 1));
     }
   });
+  // Ctrl+R: what you typed before, narrowed by what you type now; Esc closes the menu (and a second one clears the line)
+  const [searchingHistory, setSearchingHistory] = createSignal(false);
+  const [dismissed, setDismissed] = createSignal(false);
   const built = createMemo(() => {
     remoteTick();
+    if (searchingHistory()) {
+      const q = value().trim().toLowerCase();
+      const seen = new Set<string>();
+      const list: Suggestion[] = [...props.history]
+        .reverse()
+        .filter((h) => (q ? h.toLowerCase().includes(q) : true) && !seen.has(h) && (seen.add(h), true))
+        .slice(0, 30)
+        .map((h) => ({ label: h, insert: h, token: '\0', hint: '' }));
+      return { list, token: '\0' };
+    }
     return buildSuggestions(value(), props.tips, { cwd: props.cwd, workdir: props.workdir, remote: remoteSplNames() });
   });
   // walking back through earlier commands keeps the menu closed (a recalled command would open it, and take the arrows); typing opens it again
-  const suggestions = () => (histIdx() >= 0 ? [] : built().list);
+  const suggestions = () => (histIdx() >= 0 || dismissed() ? [] : built().list);
   const token = () => built().token;
+  /** the line under the prompt once the command is typed: how it is used */
+  const usage = createMemo(() => {
+    if (suggestions().length > 0 || searchingHistory()) return undefined;
+    const words = value().replace(/^\//, '').trimStart().split(' ');
+    const found = commandOf(words);
+    if (!found || words.length <= found.n) return undefined;
+    return usageOf(found.cmd);
+  });
   const clampSel = () => (suggestions().length ? Math.min(sel(), suggestions().length - 1) : 0);
 
   // what we put in the line ourselves (a recalled command, an accepted suggestion): the input reports it as typed, and it is not
@@ -172,6 +307,18 @@ export function Prompt(props: {
     if (inputRef) inputRef.value = v;
     setValue(v);
   };
+
+  let searched = 0;
+  createEffect(() => {
+    const n = props.historySearch ?? 0;
+    if (n !== searched) {
+      searched = n;
+      setSearchingHistory(true);
+      setDismissed(false);
+      setSel(0);
+      setInput('');
+    }
+  });
 
   let prefilled = 0;
   createEffect(() => {
@@ -185,6 +332,7 @@ export function Prompt(props: {
   });
 
   const accept = (s: Suggestion) => {
+    setSearchingHistory(false);
     setInput(s.insert);
     setSel(0);
     setHistIdx(-1);
@@ -201,11 +349,22 @@ export function Prompt(props: {
   useKeyboard((e: KeyEvent) => {
     if (props.focused === false) return;
     if (e.name === 'tab' && e.shift) return;
+    if (e.ctrl && e.name === 'r') {
+      setSearchingHistory((on) => !on);
+      setDismissed(false);
+      setSel(0);
+      return setInput('');
+    }
+    if (searchingHistory() && e.name === 'escape') {
+      setSearchingHistory(false);
+      return setInput('');
+    }
     if (suggestions().length > 0) {
       if (e.name === 'up') return setSel((s) => (s - 1 + suggestions().length) % suggestions().length);
       if (e.name === 'down') return setSel((s) => (s + 1) % suggestions().length);
       if (e.name === 'tab') return accept(suggestions()[clampSel()]!);
-      if (e.name === 'escape') return setInput('');
+      // the first Esc closes the menu, the second clears the line
+      if (e.name === 'escape') return setDismissed(true);
     } else {
       if (e.name === 'up') return recall(1);
       if (e.name === 'down') return recall(-1);
@@ -214,6 +373,12 @@ export function Prompt(props: {
   });
 
   const handleSubmit = (v: string) => {
+    if (searchingHistory()) {
+      // a command found in the history is taken into the line, to be run (or changed) from there
+      const found = suggestions()[clampSel()];
+      setSearchingHistory(false);
+      return found ? accept(found) : setInput('');
+    }
     if (suggestions().length > 0) {
       const chosen = suggestions()[clampSel()]!;
       if (chosen.token.toLowerCase() !== token().toLowerCase()) return accept(chosen);
@@ -236,17 +401,18 @@ export function Prompt(props: {
   return (
     <box flexDirection="column" flexShrink={0}>
       <box flexDirection="row" border borderStyle="rounded" borderColor={value().startsWith('/') ? theme.brand : theme.border} paddingLeft={1} paddingRight={1}>
-        <text fg={theme.brand}>{'❯ '}</text>
+        <text fg={theme.brand}>{searchingHistory() ? '⌕ ' : '❯ '}</text>
         <input
           ref={(el) => (inputRef = el)}
           focused={props.focused !== false}
           flexGrow={1}
-          placeholder={placeholder()}
+          placeholder={searchingHistory() ? 'search what you typed before…' : placeholder()}
           onInput={(v) => {
             setValue(v);
             // the echo of our own change must not end the walk through history (or the choice of a suggestion)
             if (v === putThere) return;
             putThere = undefined;
+            setDismissed(false);
             setSel(0);
             setHistIdx(-1);
           }}
@@ -268,9 +434,12 @@ export function Prompt(props: {
             }}
           </For>
           <text fg={theme.faint}>
-            {`  ${suggestions().length > ROWS ? `${clampSel() + 1}/${suggestions().length} · ` : ''}↑↓ select · Tab complete · Enter run · Esc clear`}
+            {`  ${suggestions().length > ROWS ? `${clampSel() + 1}/${suggestions().length} · ` : ''}↑↓ select · Tab ${suggestions()[clampSel()]?.group ? 'open the group' : 'complete'} · Enter ${searchingHistory() ? 'take it' : suggestions()[clampSel()]?.group ? 'open it' : 'run'} · ${value().replace(/^\//, '') === '' && !searchingHistory() ? 'type to narrow' : 'Esc close'}`}
           </text>
         </box>
+      </Show>
+      <Show when={usage()}>
+        <text fg={theme.faint}>{`  ${clip(usage()!, Math.max(20, size().width - 6))}`}</text>
       </Show>
     </box>
   );

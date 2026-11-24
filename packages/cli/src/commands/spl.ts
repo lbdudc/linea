@@ -5,11 +5,14 @@ import { isModularLine } from '../core/workspace.js';
 import { displayPath } from '../core/workdir.js';
 import { describeModules } from './modules.js';
 import type { Command } from './types.js';
-import { resolveLineDir } from './util.js';
+import { resolveLineDir, workdirOf } from './util.js';
+import { lineGraph } from './graph.js';
+import { drawGraph, plainText } from '../core/depgraph.js';
 
 const show: Command = {
   name: 'spl show',
-  summary: 'An SPL: what it is made of, its products, and whether LINEA has it (the one you are in, or name one of your workspace)',
+  summary: 'What an SPL is made of, its products, and whether LINEA has it',
+  description: 'An SPL: what it is made of, its products, and whether LINEA has it (the one you are in, or name one of your workspace)',
   usage: 'spl show [spl]',
   run: async ({ args, session, data }) => {
     const dir = resolveLineDir(session, args.find((a) => !a.startsWith('-')));
@@ -28,14 +31,23 @@ const show: Command = {
       `  LINEA:    ${origin ? origin.webUrl : 'not there yet (push uploads it)'}`,
     ];
     // an SPL made of modules says which: the ones it names, and what they bring in
-    if (info.modular) lines.push('', await describeModules({ ...session, cwd: dir }));
+    if (info.modular) {
+      lines.push('', await describeModules({ ...session, cwd: dir }));
+      try {
+        const graph = await lineGraph(workdirOf(session), dir);
+        if (graph.nodes.length > 1) lines.push('', 'Graph:', plainText(drawGraph(graph, 100).lines));
+      } catch {
+        /* the modules do not resolve right now: the list above says so */
+      }
+    }
     return lines.join('\n');
   },
 };
 
 const del: Command = {
   name: 'spl delete',
-  summary: 'Delete an SPL from this machine, with all its products (irreversible). LINEA keeps its own copy',
+  summary: 'Delete an SPL from this machine (irreversible)',
+  description: 'Delete an SPL from this machine, with all its products (irreversible). LINEA keeps its own copy',
   usage: 'spl delete [spl] --yes',
   run: ({ args, session, updateSession }) => {
     const target = args.find((a) => !a.startsWith('-'));

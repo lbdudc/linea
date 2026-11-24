@@ -172,12 +172,12 @@ describe('linea open', () => {
     expect(spl.out).toMatch(/SPL: gis \(made of modules\)/);
     expect(spl.out).toMatch(/Direct modules:\s+draw/);
     expect(spl.out).toMatch(/Resolved \(dependencies first\):/);
-    expect((await sh('spl', 'modules')).out).toMatch(/Direct modules:/); // the old name still works
+    expect((await sh('spl', 'modules')).err).toMatch(/is now: spl show/); // the old name says where it went
 
     const product = await sh('product', 'show', 'shop');
     expect(product.out).toMatch(/Product: shop/);
     expect(product.out).toMatch(/Models:[\s\S]*\n\s+shapes\s/);
-    expect((await sh('product', 'models', 'shop')).out).toMatch(/Models:/);
+    expect((await sh('product', 'models', 'shop')).err).toMatch(/is now: product show/);
   });
 
   it('--print shows the command without starting anything; --editor and config editor choose', async () => {

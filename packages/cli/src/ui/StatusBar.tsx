@@ -18,9 +18,8 @@ export function StatusBar(props: { session: Session; state: GuideState }) {
   const statusTone = () => (modeOf(props.session) === 'offline' ? theme.faint : props.session.authed && !props.session.expired ? theme.success : theme.warn);
   return (
     <box flexDirection="row" flexShrink={0} justifyContent="space-between">
-      <Show when={size().width >= 100} fallback={<text fg={theme.faint}>{'? shortcuts'}</text>}>
-        <text fg={theme.faint}>{'? shortcuts · Ctrl+C quit'}</text>
-      </Show>
+      {/* what used to be said here (Tab, history, keys) is buttons under the prompt now */}
+      <box />
       <box flexDirection="row" flexShrink={0}>
         <Show when={name()} fallback={<text fg={theme.faint}>{'not in an SPL'}</text>}>
           <text fg={theme.brand}>{name()}</text>

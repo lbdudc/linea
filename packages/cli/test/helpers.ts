@@ -63,7 +63,7 @@ export const run = async (session: Session, name: string, ...args: string[]): Pr
 
 /** A classic SPL made here: the session is in it afterwards. Returns its folder. */
 export async function newPlainLine(session: Session, name: string): Promise<string> {
-  await run(session, 'spl new', name, '--plain', '--local');
+  await run(session, 'spl new', name, '--kind', 'plain', '--local');
   return session.cwd!;
 }
 

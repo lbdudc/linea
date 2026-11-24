@@ -26,7 +26,8 @@ async function refresh(ctx: CommandContext): Promise<{ hosts: string[]; activeHo
 
 const remote: Command = {
   name: 'remote',
-  summary: 'The remotes of the LINEA server: which you have an account on, which one you work on, how to sign in with each',
+  summary: 'The remotes of the server and the one you work on',
+  description: 'The remotes of the LINEA server: which you have an account on, which one you work on, how to sign in with each',
   usage: 'remote   ·   remote use <name>   ·   remote link <name> [--device]   ·   remote unlink <name>',
   where: 'server',
   run: async (ctx) => {
@@ -73,7 +74,8 @@ const use: Command = {
 
 const link: Command = {
   name: 'remote link',
-  summary: 'Add your account on another remote to yours here (browser, or --device for a machine with no browser)',
+  summary: 'Add your account on another remote',
+  description: 'Add your account on another remote to yours here (browser, or --device for a machine with no browser)',
   usage: 'remote link <gitlab|github> [--device]',
   flags: ['--device'],
   where: 'server',

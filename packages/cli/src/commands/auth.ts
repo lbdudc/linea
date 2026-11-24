@@ -177,7 +177,8 @@ export function remotesText(cfg: PublicConfig): string {
 
 const login: Command = {
   name: 'login',
-  summary: 'Sign in to the LINEA server through one of its remotes: the browser, a code (--device), a token (--token) or, for LINEA git, a password',
+  summary: 'Sign in to the LINEA server (browser, code, token or password)',
+  description: 'Sign in to the LINEA server through one of its remotes: the browser, a code (--device), a token (--token) or, for LINEA git, a password',
   usage: 'login [gitlab|github|local] [--device] [--token <token or file>] [--username name] [--password <password or file>]',
   flags: ['--device', '--token <token or file>', '--username name', '--password <password or file>', '--host name'],
   run: async (ctx) => {
@@ -269,7 +270,8 @@ export async function storeGitCredentials(server: string, { force = false, host 
 
 const logout: Command = {
   name: 'logout',
-  summary: 'Sign out of the LINEA server and clear what was stored for the sign-in (the mode stays)',
+  summary: 'Sign out of the LINEA server',
+  description: 'Sign out of the LINEA server and clear what was stored for the sign-in (the mode stays)',
   usage: 'logout',
   run: async (ctx) => {
     try {
@@ -295,8 +297,8 @@ function gitAccessText(session: { baseUrl: string }): string {
 
 const whoami: Command = {
   name: 'whoami',
-  aliases: ['me', 'account'],
-  summary: 'Where you are: the mode, the server, who you are, the remote you work on and the accounts you have',
+  summary: 'Mode, server, who you are and the remote you work on',
+  description: 'Where you are: the mode, the server, who you are, the remote you work on and the accounts you have',
   usage: 'whoami',
   run: async (ctx) => {
     const lines: string[] = [];

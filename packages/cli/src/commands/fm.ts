@@ -19,8 +19,9 @@ const hasMetrics = (r: Record<string, unknown>): boolean =>
 
 const show: Command = {
   name: 'fm show',
-  summary: 'The feature model of the SPL as a tree: mandatory, optional, or and alternative features, and its constraints (--raw for the UVL file as it is)',
+  summary: 'The feature model of the SPL as a tree, with its constraints',
   usage: 'fm show [--raw]',
+  flags: ['--raw (the UVL file as it is)'],
   run: ({ session, args, dialog }) => {
     const dir = requireLine(session);
     if (args.includes('--raw')) return readLocalModelAsUvl(dir);
@@ -64,10 +65,15 @@ function formatBdd(r: Record<string, unknown>): string {
 
 const analyze: Command = {
   name: 'fm analyze',
-  summary: 'Analyse the feature model: satisfiable? core and dead features, number of configurations (--sat, --bdd)',
-  usage: 'fm analyze [--sat] [--bdd]',
+  summary: 'Analyse the feature model: satisfiable, core and dead features',
+  description: 'Analyse the feature model: satisfiable? core and dead features, number of configurations',
+  usage: 'fm analyze [--sat] [--bdd] [--metric name]',
+  flags: ['--sat (solve with SAT, not BDD)', '--bdd (the BDD analysis only)', '--metric satisfiable|deadFeatures|falseOptionalFeatures (just that one)'],
   cancellable: true,
-  run: async ({ session, args, setStatus, dialog, signal }) => {
+  run: async (ctx) => {
+    const { session, args, setStatus, dialog, signal } = ctx;
+    const at = args.indexOf('--metric');
+    if (at >= 0) return commandNamed('fm metric').run({ ...ctx, args: [args[at + 1] ?? '', ...args.filter((_, i) => i !== at && i !== at + 1)] });
     const dir = requireLine(session);
     const command = `fm analyze${args.length ? ` ${args.join(' ')}` : ''}`;
     const onlyBdd = args.includes('--bdd');
@@ -187,6 +193,7 @@ function bddRows(r: Record<string, unknown>): DialogRow[] {
 
 const metric: Command = {
   name: 'fm metric',
+  hidden: true,
   summary: 'One metric of the feature model (satisfiable, deadFeatures, falseOptionalFeatures)',
   usage: 'fm metric <name> [--sat]',
   cancellable: true,

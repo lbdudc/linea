@@ -8,7 +8,7 @@ import { defaultDataDir, displayPath } from '../core/workdir.js';
 import type { SplalmLineSummary, SplalmProductDetail } from '../core/types.js';
 import { cloneProductInto, webUiOf } from './bridge.js';
 import { commandNamed } from './lookup.js';
-import { createModularLineHere, createPlainLineHere } from './modules.js';
+import { createModularLineHere, createPlainLineHere, createProjectLineHere } from './modules.js';
 import { createProductFromSpec } from './product.js';
 import type { Command, Session } from './types.js';
 
@@ -78,28 +78,55 @@ const splList: Command = {
 
 // ---------------------------------------------------------------- spl new
 
+const KINDS = ['modular', 'project', 'plain'] as const;
+type Kind = (typeof KINDS)[number];
+
 const splNew: Command = {
   name: 'spl new',
   where: 'both',
-  summary: 'Create an SPL. Made of modules by default (--plain for the classic kind); signed in, it is made on LINEA and comes to your folder',
-  usage: 'spl new <name> [--modules gitlab:g/m,github:o/m] [--plain] [--desc text] [--namespace id] [--local]',
-  flags: ['--modules a,b', '--plain', '--desc text', '--namespace id', '--local'],
+  summary: 'Create an SPL: modular, project or plain',
+  description:
+    'Three kinds, as in the web interface: modular (made of modules: the default), project (a feature model plus the metamodels you choose) and plain (a feature model alone). ' +
+    'Signed in, it is made on LINEA and comes to your folder; offline it is made here. In the window, `spl new` alone guides you.',
+  usage: 'spl new [name] [--kind modular|project|plain] [--modules a,b] [--metamodels a,b] [--desc text] [--namespace id]',
+  flags: [
+    '--kind modular|project|plain (what it is made of)',
+    '--modules a,b (modular: modules of your workspace or gitlab:g/m, github:o/m)',
+    '--metamodels a,b (project: the metamodels it uses)',
+    '--desc text',
+    '--namespace id (the group it is made under, on LINEA)',
+    '--version x.y.z',
+  ],
+  examples: ['spl new gis', 'spl new gis --modules gitlab:acme/auth,gitlab:acme/maps', 'spl new sensors --kind project --metamodels datamodel,sensor', 'spl new demo --kind plain --offline'],
   run: async (ctx) => {
     const { session } = ctx;
     const { positional, flags } = parseFlags(ctx.args, {
-      value: { modules: undefined, desc: undefined, version: undefined, namespace: undefined },
+      value: { kind: undefined, modules: undefined, metamodels: undefined, desc: undefined, version: undefined, namespace: undefined },
       optional: { plain: undefined },
     });
+    if (flags['plain'] !== undefined) return '✗ --plain is now: spl new <name> --kind plain';
     const name = positional[0];
-    if (!name) return 'Usage: spl new <name> [--modules a,b] [--plain] [--local]';
-    const plain = flags['plain'] === undefined ? undefined : (flagString(flags, 'plain') ?? '');
-    // `--plain UML,SENSOR` used to pick the models of a classic SPL; those are metamodels of modules now
-    const ignored = plain ? ` (--plain takes no models: the data model and the sensors are metamodels of modules, so "${plain}" is not used)` : '';
+    if (!name) {
+      // in the window it guides you; in a shell it says how
+      if (ctx.wizard) {
+        ctx.wizard('spl');
+        return '';
+      }
+      return 'Usage: spl new <name> [--kind modular|project|plain] [--modules a,b] [--metamodels a,b]';
+    }
+    const kindFlag = flagString(flags, 'kind');
+    if (kindFlag && !(KINDS as readonly string[]).includes(kindFlag)) return `✗ --kind is one of: ${KINDS.join(', ')}.`;
     const modules = (flagString(flags, 'modules') ?? '').split(',').filter(Boolean);
+    const metamodels = (flagString(flags, 'metamodels') ?? '').split(',').filter(Boolean);
+    // what was named says the kind when it was not said
+    const kind: Kind = (kindFlag as Kind | undefined) ?? (metamodels.length && !modules.length ? 'project' : 'modular');
+    if (kind !== 'modular' && modules.length) return `✗ --modules is for the modular kind (this one is ${kind}).`;
+    if (kind !== 'project' && metamodels.length) return `✗ --metamodels is for the project kind (this one is ${kind}).`;
 
     if (!online(session)) {
       // on this machine: the same thing, in a folder, and the window moves into it
-      if (plain !== undefined) return createPlainLineHere(session, name, ctx.updateSession) + ignored;
+      if (kind === 'plain') return createPlainLineHere(session, name, ctx.updateSession);
+      if (kind === 'project') return createProjectLineHere(session, name, metamodels, ctx.updateSession);
       const tracked = trackSession(ctx);
       const out = [createModularLineHere(session, name, tracked.ctx.updateSession)];
       for (const m of modules) out.push(String(await commandNamed('spl add').run({ ...tracked.now(), args: [m] })));
@@ -108,17 +135,19 @@ const splNew: Command = {
     }
 
     // on LINEA, and then here
-    const local = modules.filter((m) => !LOCATION.test(m));
+    const local = [...modules, ...metamodels].filter((m) => !LOCATION.test(m));
     if (local.length) {
-      throw new Error(`LINEA can only use modules of the git host (gitlab:group/project, github:owner/repo), not ${local.join(', ')}. ` +
-        'Publish them (module publish <name> --to <group or owner>), or make the SPL here with --local.');
+      throw new Error(`LINEA can only use packages of the git host (gitlab:group/project, github:owner/repo), not ${local.join(', ')}. ` +
+        'Publish them (module publish <name> --to <group or owner>), or make the SPL here with --offline.');
     }
     const namespace = flagString(flags, 'namespace');
+    const ranges = (list: string[]) => Object.fromEntries(list.map((m) => [m, '*']));
     await splalm.post('/api/lines', {
       name,
       version: flagString(flags, 'version') ?? '1.0.0',
       description: flagString(flags, 'desc') ?? name,
-      ...(plain === undefined ? { modular: true, modules: Object.fromEntries(modules.map((m) => [m, '*'])) } : { models: ['FM'] }),
+      kind,
+      ...(kind === 'modular' ? { modules: ranges(modules) } : kind === 'project' ? { metamodels: ranges(metamodels) } : {}),
       ...(namespace ? { parentNamespaceId: /^\d+$/.test(namespace) ? Number(namespace) : namespace } : {}),
     });
     return commandNamed('get').run({ ...ctx, args: [name] });
@@ -143,10 +172,12 @@ function trackSession(ctx: Parameters<Command['run']>[0]) {
 const productNew: Command = {
   name: 'product new',
   where: 'both',
-  summary: 'Create a product: a name and the features it selects, or a spec file. In an SPL that is on LINEA it is made there and comes to your folder',
+  summary: 'Create a product from a name and its features, or a spec file',
+  description: 'Create a product: a name and the features it selects, or a spec file. In an SPL that is on LINEA it is made there and comes to your folder',
   usage: 'product new <name> [--features A,B] [--version x.y.z] [--local]   |   product new --from <spec.json>',
   flags: ['--from spec.json', '--features A,B', '--version x.y.z', '--local'],
-  run: async ({ args, session, setStatus }) => {
+  run: async (ctx) => {
+    const { args, session, setStatus } = ctx;
     const { positional, flags } = parseFlags(args, { value: { from: undefined, features: undefined, version: undefined } });
     const from = flagString(flags, 'from');
     let spec: unknown;
@@ -159,7 +190,13 @@ const productNew: Command = {
       }
     } else {
       const name = positional[0];
-      if (!name) return 'Usage: product new <name> [--features A,B]   |   product new --from <spec.json>';
+      if (!name) {
+        if (ctx.wizard && findContext(session.cwd ?? process.cwd()).line) {
+          ctx.wizard('product');
+          return '';
+        }
+        return 'Usage: product new <name> [--features A,B]   |   product new --from <spec.json>';
+      }
       spec = {
         basicData: { name, version: flagString(flags, 'version') ?? '0.0.0', languages: ['en'], SRID: '4326' },
         dataModel: { cells: [] },

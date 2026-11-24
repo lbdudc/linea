@@ -46,7 +46,7 @@ function commandsFor(kind: PackageKind): Command[] {
             ? `No ${plural}${search ? ` matching "${search}"` : ''} in the registry ${registry}. Add one with: registry add <location>`
             : `No ${plural}${search ? ` matching "${search}"` : ''} on ${hostLabel(settings.config.provider)} (a repository counts when it has the topic linea-${kind}).`;
         }
-        return [...found.map((p) => row(kind, p.name, p.unavailable ? 'unreachable' : p.latest ? `v${p.latest}` : 'unpublished', p.location, p.description)), '', `Get one to work on it: ${noun} clone <location>   ·   use it from an SPL: spl add <location>`].join('\n');
+        return [...found.map((p) => row(kind, p.name, p.unavailable ? 'unreachable' : p.latest ? `v${p.latest}` : 'unpublished', p.location, p.description)), '', `Get one to work on it: get <location>   ·   use it from an SPL: spl add <location>`].join('\n');
       }
       const local = listLocalPackages(workdirOf(session)).filter((p) => p.kind === kind && matches(search, p.name, p.description));
       data?.(local);
@@ -92,12 +92,65 @@ function commandsFor(kind: PackageKind): Command[] {
   const create: Command = {
     name: `${noun} new`,
     summary: `Create a ${noun} in your workspace`,
-    usage: `${noun} new <name> [description…]`,
+    usage: `${noun} new [name] [--requires a,b] [--desc text]`,
+    flags: [`--requires a,b (what it needs: ${kind === 'module' ? 'modules and metamodels' : 'metamodels'} of your workspace, or gitlab:… / github:… locations)`, '--desc text'],
+    examples: [`${noun} new ${kind === 'module' ? 'auth' : 'sensors'}`, `${noun} new ${kind === 'module' ? 'reports --requires users,datamodel' : 'sensors --requires common'}`],
+    run: (ctx) => {
+      const { args, session } = ctx;
+      const { positional, flags } = parseFlags(args, { value: { requires: undefined, desc: undefined } });
+      const name = positional[0];
+      if (!name) {
+        if (ctx.wizard) {
+          ctx.wizard(kind);
+          return '';
+        }
+        return `Usage: ${noun} new <name> [--requires a,b] [--desc text]`;
+      }
+      const workdir = workdirOf(session);
+      const description = flagString(flags, 'desc') ?? positional.slice(1).join(' ');
+      const wanted = (flagString(flags, 'requires') ?? '').split(',').filter(Boolean);
+      // what it needs is checked before anything is written
+      const local = listLocalPackages(workdir);
+      const needs = wanted.map((w) => {
+        if (LOCATION.test(w) || w.startsWith('file:')) return { word: w, location: w, kind: (/metamodels?\//.test(w) ? 'metamodel' : 'module') as PackageKind };
+        const found = local.find((p) => p.name === w);
+        if (!found) throw new Error(`No module or metamodel "${w}" in ${displayPath(workdir)}. See: module list, metamodel list (--remote for the git host)`);
+        return { word: w, location: found.location, kind: found.kind };
+      });
+      if (kind === 'metamodel' && needs.some((n) => n.kind === 'module')) throw new Error('A metamodel can only require metamodels.');
+      const pkg = createLocalPackage({ workdir, kind, name, description: description || undefined });
+      if (needs.length) {
+        const file = path.join(pkg.dir, MANIFEST[kind]);
+        const manifest = JSON.parse(fs.readFileSync(file, 'utf8')) as { requires: Record<string, unknown> };
+        if (kind === 'module') {
+          manifest.requires = {
+            modules: Object.fromEntries(needs.filter((n) => n.kind === 'module').map((n) => [n.location, '*'])),
+            metamodels: Object.fromEntries(needs.filter((n) => n.kind === 'metamodel').map((n) => [n.location, '*'])),
+          };
+        } else manifest.requires = Object.fromEntries(needs.map((n) => [n.location, '*']));
+        fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+      }
+      return `✓ Created ${kind} ${pkg.name} (v${pkg.version}) at ${displayPath(pkg.dir)}${needs.length ? `, needing ${needs.map((n) => n.word).join(', ')}` : ''}.\n  Edit it (open ${pkg.name}), check it (check ${pkg.name}), see what it needs (${noun} graph ${pkg.name}), ${kind === 'module' ? 'use it from an SPL (spl add ' + pkg.name + '), ' : ''}publish it (${noun} publish ${pkg.name} --to <group or owner>).`;
+    },
+  };
+
+  const del: Command = {
+    name: `${noun} delete`,
+    summary: `Delete a ${noun} from your workspace (irreversible)`,
+    usage: `${noun} delete <name> --yes`,
+    flags: ['--yes (really delete it)'],
     run: ({ args, session }) => {
-      const name = args[0];
-      if (!name) return `Usage: ${noun} new <name> [description…]`;
-      const pkg = createLocalPackage({ workdir: workdirOf(session), kind, name, description: args.slice(1).join(' ') || undefined });
-      return `✓ Created ${kind} ${pkg.name} (v${pkg.version}) at ${displayPath(pkg.dir)}.\n  Edit it (open ${pkg.name}), check it (check ${pkg.name}), ${kind === 'module' ? 'use it from an SPL (spl add ' + pkg.name + '), ' : `require it from a ${other} (add it to requires.metamodels of its ${MANIFEST[other]}), `}publish it (${noun} publish ${pkg.name} --to <group or owner>).`;
+      const { positional, flags } = parseFlags(args);
+      const name = positional[0];
+      if (!name) return `Usage: ${noun} delete <name> --yes`;
+      const workdir = workdirOf(session);
+      const pkg = listLocalPackages(workdir).find((p) => p.kind === kind && p.name === name);
+      if (!pkg) throw new Error(`No ${noun} "${name}" in ${displayPath(workdir)}. See: ${noun} list`);
+      const users = splsUsing({ workdir, pkg });
+      if (users.length) return `✗ ${name} is used by ${users.join(', ')}: take it out of them first (spl remove ${name}).`;
+      if (!flags['yes']) return `✗ This deletes ${displayPath(pkg.dir)} from this machine and cannot be undone. Run it again with --yes: ${noun} delete ${name} --yes`;
+      fs.rmSync(pkg.dir, { recursive: true, force: true });
+      return `✓ Deleted ${kind} ${name} from this machine (the git host keeps its copy, if it was published).`;
     },
   };
 
@@ -137,15 +190,25 @@ function commandsFor(kind: PackageKind): Command[] {
 
   const publish: Command = {
     name: `${noun} publish`,
-    summary: `Check a ${noun} and publish its version to the git host, raising it first with --bump`,
-    usage: `${noun} publish [name] [--bump patch|minor|major] [--to group-or-owner] [--dry-run] [--no-check]`,
-    flags: ['--bump patch|minor|major', '--to group-or-owner', '--dry-run', '--no-check'],
+    summary: `Check a ${noun} and publish its version to the git host`,
+    usage: `${noun} publish [name] [--all] [--bump patch|minor|major] [--to group-or-owner] [--dry-run] [--no-check]`,
+    flags: ['--all (every one of your workspace, as they are)', '--bump patch|minor|major', '--to group-or-owner (GitLab: a group that exists; GitHub: the owner)', '--dry-run (say what would be published)', '--no-check'],
+    examples: [`${noun} publish auth --bump minor --to my-group`, `${noun} publish --all --to my-group --dry-run`],
     run: async (ctx) => {
       const { session } = ctx;
       const { positional, flags } = parseFlags(ctx.args, { value: { bump: undefined, to: undefined } });
       const workdir = workdirOf(session);
+      if (flags['all']) {
+        const to = flagString(flags, 'to');
+        if (!to) return `Usage: ${noun} publish --all --to <group or owner> [--dry-run]`;
+        const settings = gitSettings();
+        const published = await publishFolder({ provider: gitProviderOf(settings), token: settings.token, dir: workdir, root: to, kinds: [kind], dryRun: Boolean(flags['dry-run']), skipPublished: true, log: () => {} });
+        if (!published.length) return `Nothing to publish: no ${noun} in ${displayPath(workdir)}.`;
+        const mark = { published: '✓ published', 'already-published': '· already published', 'dry-run': '… would publish' } as const;
+        return [...published.map((p) => `  ${mark[p.status]}  ${p.kind} ${p.name} v${p.version}  → ${p.path}`), '', flags['dry-run'] ? 'Dry run: nothing was written.' : 'Raise the version in a manifest to publish a new version of it.'].join('\n');
+      }
       const name = positional[0] ?? findContext(session.cwd ?? process.cwd()).package?.name;
-      if (!name) return `Usage: ${noun} publish <name> [--bump patch|minor|major] [--to group-or-owner]`;
+      if (!name) return `Usage: ${noun} publish <name> | --all [--bump patch|minor|major] [--to group-or-owner]`;
       const pkg = listLocalPackages(workdir).find((p) => p.kind === kind && p.name === name);
       if (!pkg) throw new Error(`No ${noun} "${name}" in ${displayPath(workdir)}. See: ${noun} list`);
       const dryRun = Boolean(flags['dry-run']);
@@ -186,7 +249,7 @@ function commandsFor(kind: PackageKind): Command[] {
     },
   };
 
-  return [list, show, create, clone, check, publish];
+  return [list, show, create, del, clone, check, publish];
 }
 
 function describeRemote(p: PackageSummary): string {
@@ -203,7 +266,8 @@ function describeRemote(p: PackageSummary): string {
 
 const splUpdate: Command = {
   name: 'spl update',
-  summary: 'Take the newest versions the SPL’s ranges allow for its modules, and pin them ',
+  summary: 'Take the newest versions the SPL allows and pin them',
+  description: 'Take the newest versions the SPL’s ranges allow for its modules, and pin them ',
   usage: 'spl update [module]',
   run: async ({ args, session, data }) => {
     const lineDir = requireLine(session);

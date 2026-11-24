@@ -3,30 +3,7 @@ import pkg from '../package.json';
 
 const args = process.argv.slice(2);
 
-const HELP = [
-  `linea ${pkg.version} — the SPLALM command line`,
-  '',
-  'Usage:',
-  '  linea                       the interactive window',
-  '  linea <command> [args]      run one command and exit (scripts, CI)',
-  '',
-  'A command is `<noun> <verb>`, or a verb on its own:',
-  '  linea get my-spl            bring an SPL and its products from LINEA (again: update them)',
-  '  linea open                  open what you are in with your editor',
-  '  linea check                 check the SPL / product / package of this folder',
-  '  linea push                  send your changes back as a merge/pull request',
-  '  linea spl list | product list | module list | fm show …',
-  '  linea help                  every command',
-  '',
-  'Flags for any command:  --json (data for a program)  --local (do not talk to the server)',
-  'Exit code: 0 ok · 1 failed, or a check found problems · 2 used wrong',
-  '',
-  'Env:',
-  '  LINEA_BASE_URL   backend URL (default http://localhost:3000)',
-  '  LINEA_TOKEN      dev-only JWT override (skips login)',
-  '  LINEA_OAUTH_PORT loopback port login listens on (default 53682)',
-  '',
-].join('\n');
+
 
 if (args.length === 1 && (args[0] === '--version' || args[0] === '-v')) {
   process.stdout.write(`linea ${pkg.version}\n`);
@@ -34,8 +11,9 @@ if (args.length === 1 && (args[0] === '--version' || args[0] === '-v')) {
 }
 
 if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
-  process.stdout.write(HELP);
-  process.exit(0);
+  // the same text as `linea help`, so there is one to keep right
+  const { runShell } = await import('./shell.js');
+  process.exit(await runShell(['help']));
 }
 
 if (args[0] === 'credential') {

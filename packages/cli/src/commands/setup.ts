@@ -10,11 +10,13 @@ import { gitSettings, hostLabel } from '../core/git.js';
 import { defaultDataDir, displayPath, resolvePath } from '../core/workdir.js';
 import { findPlace, parentOf, placesFrom } from '../core/places.js';
 import { workdirOf } from './util.js';
+import { hasFeatureMetamodel, seedFeatureMetamodel } from '../core/seed.js';
 import type { Command, Session } from './types.js';
 
 const init: Command = {
   name: 'init',
-  summary: 'Make a folder a workspace: where your SPLs, modules and metamodels live side by side',
+  summary: 'Make a folder a workspace for SPLs, modules and metamodels',
+  description: 'Make a folder a workspace: where your SPLs, modules and metamodels live side by side',
   usage: 'init [folder]',
   arg: 'file',
   run: ({ args, session }) => {
@@ -22,9 +24,11 @@ const init: Command = {
     const dir = target ? resolvePath(target) : (session.cwd ?? process.cwd());
     const already = findContext(dir).workspace === dir;
     const abs = initWorkspace(dir);
+    const seeded = seedFeatureMetamodel(abs);
     return [
       `${already ? '✓ Already a workspace' : '✓ Workspace created'}: ${abs}`,
       '  modules/ and metamodels/ hold the packages you write; an SPL goes next to them (spl new, clone).',
+      ...(seeded.length ? [`  Copied the feature metamodel (${seeded.join(', ')}) every SPL of modules needs.`] : hasFeatureMetamodel(abs) ? [] : ['  ! The feature metamodel is not here yet: get it from your git host before making an SPL of modules (metamodel list --remote).']),
       `  Work from here: cd ${displayPath(abs)}`,
     ].join('\n');
   },
@@ -113,7 +117,8 @@ export async function runChecks(session: Session, opts: { online: boolean }): Pr
 
 const doctor: Command = {
   name: 'doctor',
-  summary: 'Check that everything linea needs is there: git, workspace, editor, git host, server',
+  summary: 'Check that git, a workspace, an editor and the server are in place',
+  description: 'Check that everything linea needs is there: git, workspace, editor, git host, server',
   usage: 'doctor [--online]',
   flags: ['--online'],
   run: async ({ args, session, data }) => {
@@ -129,7 +134,8 @@ const doctor: Command = {
 
 const cd: Command = {
   name: 'cd',
-  summary: 'Move the window into an SPL, a product, a module or a metamodel, by its name (`cd ..` goes up; in a shell, use your own cd)',
+  summary: 'Move the window into an SPL, product, module or metamodel by name',
+  description: 'Move the window into an SPL, a product, a module or a metamodel, by its name (`cd ..` goes up; in a shell, use your own cd)',
   usage: 'cd [name]',
   arg: 'place',
   run: ({ args, session, updateSession }) => {

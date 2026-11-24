@@ -353,7 +353,7 @@ describe('link', () => {
     const made = scaffold('mine');
     fs.mkdirSync(path.join(tmp, 'ws'), { recursive: true });
     process.chdir(path.join(tmp, 'ws'));
-    expect((await sh('spl', 'new', 'mine', '--plain', '--local')).code).toBe(0);
+    expect((await sh('spl', 'new', 'mine', '--kind', 'plain', '--local')).code).toBe(0);
     const lineDir = path.join(tmp, 'ws', 'mine');
     process.chdir(lineDir);
     expect((await sh('product', 'new', 'local-product')).code).toBe(0);
@@ -404,9 +404,29 @@ describe('one step each way', () => {
     expect(r.code).toBe(0);
     // one command: it was made on LINEA (a modular SPL, with the module asked for), and it is here as a clone
     const created = requests.find((q) => q.method === 'POST' && q.path === '/api/lines')!;
-    expect(created.body).toMatchObject({ name: 'fresh', modular: true, modules: { 'gitlab:registry/modules/draw': '*' } });
+    expect(created.body).toMatchObject({ name: 'fresh', kind: 'modular', modules: { 'gitlab:registry/modules/draw': '*' } });
     expect(readOrigin(path.join(tmp, 'ws', 'fresh'))).toMatchObject({ kind: 'spl', lineId: 'line7' });
     expect(r.out).toMatch(/✓ fresh/);
+  });
+
+  it('spl new --kind project, signed in, sends the kind and the metamodels, and refuses ones that are only here', async () => {
+    const made = remote('sens', { 'README.md': '# sens\n', 'spl.json': '{"name":"sens","version":"1.0.0","kind":"project","metamodels":{},"modules":{}}' });
+    server['/api/lines'] = { _id: 'line8', name: 'sens', repoId: 8, webUrl: made.webUrl };
+    server['/api/lines/enrolled'] = [{ _id: 'line8', name: 'sens', version: '1.0.0' }];
+    server['/api/lines/line8'] = { _id: 'line8', name: 'sens', version: '1.0.0', repoId: 8, webUrl: made.webUrl, products: [] };
+    server['/api/users/config'] = { primary: 'gitlab', hosts: [{ id: 'gitlab', redirectUri: 'http://localhost:9000/login' }] };
+
+    const local = await sh('spl', 'new', 'sens', '--kind', 'project', '--metamodels', 'datamodel');
+    expect(local.code).toBe(1);
+    expect(local.err).toMatch(/Publish them .* or make the SPL here with --offline/);
+    expect(requests.some((q) => q.method === 'POST' && q.path === '/api/lines')).toBe(false);
+
+    const r = await sh('spl', 'new', 'sens', '--kind', 'project', '--metamodels', 'gitlab:registry/metamodels/datamodel,gitlab:registry/metamodels/sensor');
+    expect(r.err.replace(/^[●◐○] .*\n/, '')).toBe('');
+    expect(r.code).toBe(0);
+    const created = requests.find((q) => q.method === 'POST' && q.path === '/api/lines')!;
+    expect(created.body).toMatchObject({ name: 'sens', kind: 'project', metamodels: { 'gitlab:registry/metamodels/datamodel': '*', 'gitlab:registry/metamodels/sensor': '*' } });
+    expect((created.body as { modules?: unknown }).modules).toBeUndefined();
   });
 
   it('spl new with --local, or with a module only this machine has, stays here, or says what to do', async () => {
@@ -417,7 +437,7 @@ describe('one step each way', () => {
 
     const refused = await sh('spl', 'new', 'other', '--modules', 'draw');
     expect(refused.code).toBe(1);
-    expect(refused.err).toMatch(/Publish them .* or make the SPL here with --local/);
+    expect(refused.err).toMatch(/Publish them .* or make the SPL here with --offline/);
     expect(requests.some((q) => q.method === 'POST')).toBe(false);
   });
 
@@ -473,7 +493,7 @@ describe('one step each way', () => {
     server['/api/users/config'] = { primary: 'gitlab', hosts: [{ id: 'gitlab', redirectUri: 'http://localhost:9000/login' }] };
     fs.mkdirSync(path.join(tmp, 'ws'), { recursive: true });
     process.chdir(path.join(tmp, 'ws'));
-    expect((await sh('spl', 'new', 'draft', '--local', '--plain')).code).toBe(0);
+    expect((await sh('spl', 'new', 'draft', '--local', '--kind', 'plain')).code).toBe(0);
     process.chdir(path.join(tmp, 'ws', 'draft'));
 
     const refused = await sh('push', '--local');
@@ -509,7 +529,7 @@ describe('web and repo', () => {
     process.chdir(path.join(tmp, 'ws', 'gis', 'shop'));
     expect((await sh('open', '--web', '--print')).out.trim()).toBe('http://localhost:9000/products/prod1');
     process.chdir(tmp);
-    expect((await sh('open', '--web', '--print')).err).toMatch(/cloned from LINEA/);
+    expect((await sh('open', '--web', '--print')).err).toMatch(/only on this machine/);
   });
 });
 

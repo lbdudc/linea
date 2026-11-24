@@ -39,17 +39,20 @@ describe('command registry', () => {
 
   it('asks to be signed in only for what only the server can do', () => {
     const needing = allCommands().filter((c) => c.requiresAuth).map((c) => c.name).sort();
-    expect(needing).toEqual(['namespaces', 'product changes', 'product conflicts', 'product deployment', 'product logs', 'product pipeline', 'product rollback', 'reconcile']);
+    expect(needing).toEqual(['admin namespaces', 'admin reconcile', 'product changes', 'product conflicts', 'product deployment', 'product logs', 'product pipeline', 'product rollback']);
   });
 
   it('takes the longest name, and says what a noun can do when the verb is wrong', () => {
     expect(resolveCommand(['spl', 'list'])).toMatchObject({ cmd: { name: 'spl list' }, args: [] });
-    expect(resolveCommand(['product', 'models', 'shop'])).toMatchObject({ cmd: { name: 'product models' }, args: ['shop'] });
+    expect(resolveCommand(['product', 'show', 'shop'])).toMatchObject({ cmd: { name: 'product show' }, args: ['shop'] });
+    expect(resolveCommand(['product', 'models', 'shop'])).toEqual({ error: expect.stringContaining('is now: product show') });
     const wrong = resolveCommand(['spl', 'bogus']);
-    expect((wrong as { error: string }).error).toMatch(/Unknown: spl bogus\. Try: /);
-    expect((wrong as { error: string }).error).toContain('spl list');
-    expect((wrong as { error: string }).error).toContain('spl add');
-    expect((resolveCommand(['product']) as { error: string }).error).toMatch(/product what\?/);
+    expect((wrong as { error: string }).error).toMatch(/Unknown: spl bogus\./);
+    expect((wrong as { error: string }).error).toContain('list, new');
+    expect((wrong as { error: string }).error).toContain('add, remove');
+    expect(resolveCommand(['spl', 'lst'])).toEqual({ error: expect.stringContaining('Did you mean: spl list?') });
+    expect(resolveCommand(['product'])).toMatchObject({ noun: 'product' });
+    expect(resolveCommand(['prodct', 'list'])).toEqual({ error: expect.stringContaining('Did you mean: product?') });
     expect(resolveCommand(['nonsense'])).toHaveProperty('error');
     expect(NOUNS).toEqual(expect.arrayContaining(['spl', 'product', 'fm', 'module', 'metamodel']));
   });

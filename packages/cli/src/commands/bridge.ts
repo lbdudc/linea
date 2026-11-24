@@ -162,7 +162,8 @@ const clone: Command = {
 
 const get: Command = {
   name: 'get',
-  summary: 'Bring an SPL and its products from LINEA (or a module or metamodel of the git host) to work on here; what is here already is updated',
+  summary: 'Bring an SPL (or a package) from LINEA to work on; again: update it',
+  description: 'Bring an SPL and its products from LINEA (or a module or metamodel of the git host) to work on here; what is here already is updated',
   usage: 'get [spl[:product] | gitlab:group/project | github:owner/repo] [--products all|none|a,b] [--dir folder]',
   flags: ['--products all|none|a,b', '--dir folder'],
   arg: 'spl',
@@ -212,7 +213,8 @@ const describeState = (s: RepoState): string => {
 
 const status: Command = {
   name: 'status',
-  summary: 'Where your copies stand: branch, changes, what to push or get (the SPL and its products)',
+  summary: 'Branch, changes and what to push or get, for the SPL and products',
+  description: 'Where your copies stand: branch, changes, what to push or get (the SPL and its products)',
   usage: 'status [--fetch]',
   flags: ['--fetch'],
   run: async ({ args, session, data, setStatus }) => {
@@ -297,7 +299,8 @@ async function checkBeforePush(session: Session, c: Checkout): Promise<string | 
 
 const push: Command = {
   name: 'push',
-  summary: 'Check, commit and send your changes to LINEA as a merge/pull request (an SPL made here is uploaded first)',
+  summary: 'Check, commit and send your changes as a merge/pull request',
+  description: 'Check, commit and send your changes to LINEA as a merge/pull request (an SPL made here is uploaded first)',
   usage: 'push [-m message] [--direct] [--no-check]',
   flags: ['-m message', '--direct', '--no-check'],
   run: async (ctx) => {

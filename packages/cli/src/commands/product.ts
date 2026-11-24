@@ -59,7 +59,8 @@ const list: Command = {
 const show: Command = {
   name: 'product show',
   where: 'both',
-  summary: 'One product: its features, languages, version, models, and what LINEA says of its merge requests',
+  summary: 'One product: features, models, and its merge requests on LINEA',
+  description: 'One product: its features, languages, version, models, and what LINEA says of its merge requests',
   usage: 'product show [product]',
   arg: 'product',
   run: async ({ session, args }) => {
@@ -143,7 +144,8 @@ const rename: Command = {
 
 const del: Command = {
   name: 'product delete',
-  summary: 'Delete a product from this machine (irreversible). LINEA keeps its own copy',
+  summary: 'Delete a product from this machine (irreversible)',
+  description: 'Delete a product from this machine (irreversible). LINEA keeps its own copy',
   usage: 'product delete <product> --yes',
   arg: 'product',
   run: ({ session, args }) => {
@@ -169,7 +171,8 @@ export function remoteProductId(session: Session, name: string | undefined): str
 
 const generate: Command = {
   name: 'generate',
-  summary: 'Derive a product here (--preview <dir> and --zip leave it alone), or on LINEA with --remote',
+  summary: 'Derive a product here, or on LINEA with --remote',
+  description: 'Derive a product here (--preview <dir> and --zip leave it alone), or on LINEA with --remote',
   usage: 'generate [product] [--preview [dir]] [--zip [file.zip]] [--remote [--bump patch|minor|major] [--no-wait]]',
   flags: ['--preview dir', '--zip file.zip', '--remote', '--bump part', '--no-wait'],
   arg: 'product',
@@ -317,7 +320,8 @@ async function followPipeline(id: string, setStatus: (s: string) => void, timeou
 
 const pipeline: Command = {
   name: 'product pipeline',
-  summary: 'The pipeline of the last commit of a product on LINEA: its jobs and, when one failed, what it printed. --retry runs it again',
+  summary: 'The pipeline of a product on LINEA: its jobs, and what failed',
+  description: 'The pipeline of the last commit of a product on LINEA: its jobs and, when one failed, what it printed. --retry runs it again',
   usage: 'product pipeline [product] [--retry] [--watch]',
   flags: ['--retry', '--watch'],
   requiresAuth: true,
@@ -384,7 +388,8 @@ export function describeChanges(snapshot: VersionSnapshot): string {
 
 const changes: Command = {
   name: 'product changes',
-  summary: 'What a version of a product changed in its specification against the one before it (the last one when none is given)',
+  summary: 'What a version of a product changed in its specification',
+  description: 'What a version of a product changed in its specification against the one before it (the last one when none is given)',
   usage: 'product changes [product] [version]',
   requiresAuth: true,
   arg: 'product',
@@ -402,7 +407,8 @@ const changes: Command = {
 
 const rollback: Command = {
   name: 'product rollback',
-  summary: 'Go back to the content of an earlier version: it is restored and generated on LINEA as a new version (history is not rewritten)',
+  summary: 'Go back to an earlier version of a product (as a new version)',
+  description: 'Go back to the content of an earlier version: it is restored and generated on LINEA as a new version (history is not rewritten)',
   usage: 'product rollback <version> [product] [--no-generate]',
   flags: ['--no-generate'],
   requiresAuth: true,
@@ -432,7 +438,8 @@ interface DeploymentAnswer {
 
 const deployment: Command = {
   name: 'product deployment',
-  summary: 'What is saved on LINEA that no generation has put in the code of the product yet',
+  summary: 'What is saved on LINEA that no generation has put in the code',
+  description: 'What is saved on LINEA that no generation has put in the code of the product yet',
   usage: 'product deployment [product]',
   requiresAuth: true,
   arg: 'product',

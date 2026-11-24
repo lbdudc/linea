@@ -1,10 +1,13 @@
 import { handleApiError } from '../core/client.js';
 import type { FolderContext } from '../core/context.js';
 import { resolveCommand } from './registry.js';
+import { helpText, nounHelp, usageOf } from './help.js';
+import { flagsOf, GLOBAL_FLAGS } from '../core/flags.js';
+import { closest } from '../core/suggest.js';
 import { contextLine, modeOf, needsServerText, online } from '../core/mode.js';
 import type { Command, CommandContext, Session } from './types.js';
 
-export type Hooks = Pick<CommandContext, 'updateSession' | 'setStatus' | 'print' | 'clear' | 'exit' | 'dialog'>;
+export type Hooks = Pick<CommandContext, 'updateSession' | 'setStatus' | 'print' | 'clear' | 'exit' | 'dialog' | 'showFile' | 'wizard'>;
 
 export interface Outcome {
   /** 0 ok · 1 it failed (or a check found problems) · 2 it was used wrong */
@@ -40,6 +43,23 @@ export function gate(cmd: Command, session: Session): string | undefined {
 /** Commands that say where they are working: the line is printed before them (to stderr, so what a program reads is untouched). */
 export const showsContext = (cmd: Command): boolean => (cmd.where ?? (cmd.requiresAuth ? 'server' : 'machine')) !== 'machine';
 
+/** A flag the command does not have, with the nearest one it does: a typo should not be taken for an argument. */
+function unknownFlag(cmd: Command, args: readonly string[]): string | undefined {
+  const known = [...flagsOf(cmd).map((f) => f.name), ...GLOBAL_FLAGS.map((f) => f.name)];
+  // a command that lists no flags parses its own words: it is not second-guessed
+  if (!cmd.flags?.length) return undefined;
+  for (const a of args) {
+    if (!/^--[a-z]/i.test(a)) continue;
+    const name = a.split('=')[0]!;
+    if (known.includes(name) || known.includes(name.replace(/^--no-/, '--'))) continue;
+    // only a flag that looks like a mistyped one of the command's is refused: the lists of flags may not be complete
+    const near = closest(name.slice(2), known.map((k) => k.slice(2))).map((k) => `--${k}`);
+    if (!near.length) continue;
+    return `✗ ${cmd.name} has no flag ${name}. Did you mean: ${near.join(', ')}?\n  usage: ${usageOf(cmd)}`;
+  }
+  return undefined;
+}
+
 const firstPositional = (args: readonly string[]): string | undefined => args.find((a) => !a.startsWith('-'));
 
 /** Runs a line of words as a command: what both the interactive window and `linea <words>` do. */
@@ -51,13 +71,22 @@ export async function execute(opts: {
   /** gives the command up (see `cancellable`) */
   signal?: AbortSignal;
 }): Promise<Outcome> {
-  const { rest, json, offline } = splitGlobals(opts.tokens);
+  const { rest: all, json, offline } = splitGlobals(opts.tokens);
   const session: Session = { ...opts.session, ...(json ? { json } : {}), ...(offline ? { mode: 'offline', modeOverride: true } : {}) };
+
+  // `--help` anywhere explains the command, before anything asks for a sign-in
+  const wantsHelp = all.some((t) => t === '--help' || t === '-h');
+  const rest = all.filter((t) => t !== '--help' && t !== '-h');
+  if (wantsHelp) return { code: 0, text: helpText(rest, session), json };
 
   const resolved = resolveCommand(rest);
   if ('error' in resolved) return { code: 2, text: resolved.error, error: true, json };
+  if ('noun' in resolved) return { code: 2, text: nounHelp(resolved.noun), error: true, json };
   const { cmd } = resolved;
   let { args } = resolved;
+
+  const unknown = unknownFlag(cmd, args);
+  if (unknown) return { code: 2, text: unknown, error: true, json };
 
   const refused = gate(cmd, session);
   if (refused) return { code: 1, text: refused, error: true, json, context: contextLine(session) };
@@ -87,9 +116,10 @@ export async function execute(opts: {
     const text = String(await cmd.run(ctx));
     const failed = /^[✗]/.test(text.trimStart());
     const usage = /^Usage:/.test(text);
+    const hint = usage ? `${text}\n  (${cmd.name} --help explains it)` : text;
     return {
       code: usage ? 2 : failed ? 1 : 0,
-      text,
+      text: hint,
       ...(showsContext(cmd) ? { context: contextLine(ctx.session) } : {}),
       ...(usage ? { error: true as const } : {}),
       ...(data !== undefined ? { data } : {}),

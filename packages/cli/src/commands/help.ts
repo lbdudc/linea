@@ -1,36 +1,86 @@
-import type { Command } from './types.js';
-import { allCommands, getCommand, visibleCommands } from './registry.js';
-import { guideState, tipsFor, commandOfTip, EVERYDAY } from '../core/guide.js';
-import { brief } from '../ui/style.js';
-import { KEYS_HELP } from '../ui/keys.js';
+import type { Command, Session } from './types.js';
+import { getCommand, visibleCommands } from './registry.js';
+import { guideState, tipsFor } from '../core/guide.js';
+import { flagsOf, GLOBAL_FLAGS } from '../core/flags.js';
+import { contextLine } from '../core/mode.js';
+import { KEYS_HELP, keysDialog } from '../ui/keys.js';
 
-/** The order the groups are shown in; anything else follows alphabetically under "other". */
-const GROUPS: { title: string; names: string[] }[] = [
-  { title: 'Account, server and mode', names: ['whoami', 'login', 'logout', 'remote', 'mode', 'server', 'config', 'init', 'doctor'] },
-  { title: 'LINEA ⇄ your machine', names: ['get', 'status', 'push'] },
-  { title: 'Open', names: ['open'] },
-  { title: 'SPLs', names: ['cd', 'spl', 'check'] },
+/** The groups `help` shows, in order: a name is a command on its own, or a noun whose verbs follow it (`spl` → `spl list|show|…`). */
+export const GROUPS: { title: string; names: string[] }[] = [
+  { title: 'Shortcuts', names: ['get', 'status', 'push', 'open', 'view', 'check', 'generate', 'cd'] },
+  { title: 'SPLs', names: ['spl'] },
+  { title: 'Products', names: ['product'] },
   { title: 'Feature model', names: ['fm'] },
-  { title: 'Products', names: ['product', 'generate'] },
-  { title: 'Modules and metamodels', names: ['module', 'metamodel', 'publish'] },
-  { title: 'On the server', names: ['reconcile', 'namespaces'] },
+  { title: 'Modules', names: ['module', 'metamodel'] },
+  { title: 'Account', names: ['login', 'logout', 'whoami', 'remote', 'mode', 'config'] },
+  { title: 'More', names: ['registry', 'doctor', 'init', 'admin'] },
+  { title: 'Session', names: ['help', 'keys', 'clear', 'exit'] },
 ];
 
 /** Usage as it is typed in a shell or in the window: with no leading slash (the window takes it either way). */
 export const usageOf = (c: Command): string => (c.usage ?? c.name).replace(/(^|\s)\/(?=[a-z])/g, '$1');
 
 const noun = (c: Command): string => c.name.split(' ')[0]!;
+const verbOf = (c: Command): string => c.name.split(' ').slice(1).join(' ');
+const whereOf = (c: Command): 'server' | 'both' | 'machine' => c.where ?? (c.requiresAuth ? 'server' : 'machine');
 
-const detail = (c: Command): string[] => {
+/** Words laid out in lines no wider than `width`, the next lines hanging under the first word after the label. */
+function wrap(label: string, labelWidth: number, items: string[], sep: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const item of items) {
+    const next = line ? `${line}${sep}${item}` : item;
+    if (line && labelWidth + next.length > width) {
+      lines.push(line + sep.trimEnd());
+      line = item;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  return lines.map((l, i) => `${i === 0 ? label.padEnd(labelWidth) : ' '.repeat(labelWidth)}${l}`);
+}
+
+/** The verbs of one noun, as `spl list|show|new`; two nouns with the same verbs (`module`, `metamodel`) share the row. */
+function nounRows(names: string[], byNoun: Map<string, Command[]>): string[] {
+  const items: string[] = [];
+  const done = new Set<string>();
+  for (const n of names) {
+    if (done.has(n)) continue;
+    const cmds = byNoun.get(n);
+    if (!cmds?.length) continue;
+    const verbs = cmds.map(verbOf).join('|');
+    const twins = names.filter((m) => m !== n && !done.has(m) && byNoun.get(m)?.map(verbOf).join('|') === verbs);
+    for (const t of twins) done.add(t);
+    done.add(n);
+    items.push(`${[n, ...twins].join('|')} ${verbs}`);
+  }
+  return items;
+}
+
+const detail = (c: Command): string => {
   const lines = [`${c.name} — ${c.summary}`];
-  if (c.usage) lines.push(`  usage: ${usageOf(c)}`);
-  if (c.flags?.length) lines.push(`  flags: ${c.flags.join('  ')}`);
-  if (c.aliases?.length) lines.push(`  aliases: ${c.aliases.join(', ')}`);
-  const where = c.where ?? (c.requiresAuth ? 'server' : 'machine');
-  if (where === 'server') lines.push('  needs the LINEA server: server mode, signed in (mode server, login)');
-  else if (where === 'both') lines.push('  works on the LINEA server (server mode) or on this machine (offline), by the mode you are in');
-  return lines;
+  if (c.description) lines.push('', c.description);
+  lines.push('', `  usage     ${usageOf(c)}`);
+  if (c.aliases?.length) lines.push(`  also      ${c.aliases.join(', ')}`);
+  const where = whereOf(c);
+  if (where === 'server') lines.push('  works     with the LINEA server only (mode server, login)');
+  else if (where === 'both') lines.push('  works     on the LINEA server (server mode) or on this machine (offline), by the mode you are in');
+  const flags = flagsOf(c);
+  if (flags.length) {
+    lines.push('', 'Flags:');
+    const width = Math.max(...flags.map((f) => `${f.name}${f.arg ? ` ${f.arg}` : ''}`.length)) + 2;
+    for (const f of flags) lines.push(`  ${`${f.name}${f.arg ? ` ${f.arg}` : ''}`.padEnd(width)}${f.desc ?? ''}`.trimEnd());
+  }
+  if (c.examples?.length) lines.push('', 'Examples:', ...c.examples.map((e) => `  ${e}`));
+  lines.push('', `Every command also takes: ${GLOBAL_FLAGS.map((f) => f.name).join(' ')}`);
+  return lines.join('\n');
 };
+
+/** What a noun alone (`linea spl`) shows: its verbs, one line each. */
+export function nounHelp(nounName: string): string {
+  const cmds = visibleCommands().filter((c) => c.name.startsWith(`${nounName} `));
+  const width = Math.max(...cmds.map((c) => c.name.length)) + 2;
+  return [`${nounName}:`, ...cmds.map((c) => `  ${c.name.padEnd(width)}${c.summary}`), '', `${nounName} <verb> --help explains one.`].join('\n');
+}
 
 /** Markdown of every command, for the README: `linea help --markdown`. */
 export function commandReference(): string {
@@ -38,68 +88,55 @@ export function commandReference(): string {
   return ['| Command | What it does |', '| --- | --- |', ...rows].join('\n');
 }
 
+/** `help`, `help <command>`, `<command> --help`: the same text wherever it is asked for. */
+export function helpText(words: string[], session: Session, columns = 96): string {
+  const shown = visibleCommands();
+  if (words.length) {
+    const lower = words.map((a) => a.replace(/^\//, '').toLowerCase());
+    const exact = getCommand(lower.join(' ')) ?? getCommand(lower[0]!);
+    const family = shown.filter((c) => c.name.startsWith(`${lower[0]} `));
+    if (exact && !exact.hidden && (lower.length > 1 ? exact.name === lower.join(' ') || exact.name === lower[0] : true)) return detail(exact);
+    if (family.length) return nounHelp(lower[0]!);
+    return `✗ No command called "${lower.join(' ')}". help lists them.`;
+  }
+
+  const state = guideState(session);
+  const tips = tipsFor(state);
+  const out: string[] = [contextLine(session), ''];
+  const where = state.product ? `in the product ${state.product.name}` : state.line ? `in the SPL ${state.line.name}` : state.pkg ? `in the ${state.pkg.kind} ${state.pkg.name}` : 'outside an SPL';
+  out.push(`Start here (${where}):`);
+  const tw = Math.min(34, Math.max(...tips.map((t) => t.command.length)) + 2);
+  for (const t of tips.slice(0, 4)) out.push(`  ${t.command.padEnd(tw)}${t.why}`);
+
+  const byNoun = new Map<string, Command[]>();
+  for (const c of shown) if (c.name.includes(' ')) byNoun.set(noun(c), [...(byNoun.get(noun(c)) ?? []), c]);
+  const known = new Set(shown.map((c) => c.name.split(' ')[0]!));
+  const titleWidth = Math.max(...GROUPS.map((g) => g.title.length)) + 2;
+  out.push('', 'Commands:');
+  const listed = new Set<string>();
+  for (const g of GROUPS) {
+    const singles = g.names.filter((n) => known.has(n) && !byNoun.has(n) && getCommand(n));
+    const nouns = g.names.filter((n) => byNoun.has(n));
+    const items = [...(singles.length ? [singles.join(' · ')] : []), ...nounRows(nouns, byNoun)];
+    for (const n of [...singles, ...nouns]) listed.add(n);
+    if (!items.length) continue;
+    // the singles go on one row; each noun gets a row of its own
+    const rows = items.flatMap((item, i) => wrap(i === 0 ? g.title : '', titleWidth + 2, [item], '', columns).map((l) => `  ${l}`));
+    out.push(...rows);
+  }
+  const rest = [...new Set(shown.map((c) => noun(c)))].filter((n) => !listed.has(n));
+  if (rest.length) out.push(...wrap('Other', titleWidth + 2, rest, ' · ', columns).map((l) => `  ${l}`));
+  out.push('', 'Shortcuts act on where you are; the same verbs exist under each noun (spl check, product open, module get…).', 'help <command> explains one · <command> --help too · Tab completes · ? lists the keys');
+  return out.join('\n');
+}
+
 const help: Command = {
   name: 'help',
   aliases: ['h'],
-  summary: 'List the commands, or explain one (help spl, help product new)',
+  summary: 'List the commands, or explain one',
   usage: 'help [command]',
-  run: ({ args, session }) => {
-    if (args.includes('--markdown')) return commandReference();
-    if (args.length) {
-      const words = args.map((a) => a.replace(/^\//, '').toLowerCase());
-      const exact = getCommand(words.join(' ')) ?? getCommand(words[0]!);
-      const family = allCommands().filter((c) => c.name.startsWith(`${words[0]} `));
-      if (exact && !(words.length === 1 && family.length)) return detail(exact).join('\n');
-      if (family.length) return [`${words[0]}:`, ...family.map((c) => `  ${c.name.padEnd(20)} ${c.summary}`)].join('\n');
-      return `Unknown command: ${words.join(' ')}`;
-    }
-
-    const shown = visibleCommands();
-    const names = new Set(shown.map((c) => c.name));
-    const byName = new Map(shown.map((c) => [c.name, c]));
-    const state = guideState(session);
-    const tips = tipsFor(state);
-    const out: string[] = [];
-    const listed = new Set<string>();
-
-    // 1. what makes sense where you are, in the order to do it
-    const where = state.product ? `in the product ${state.product.name}` : state.line ? `in the SPL ${state.line.name}` : state.pkg ? `in the ${state.pkg.kind} ${state.pkg.name}` : 'outside an SPL';
-    out.push(`Start here (${where}):`);
-    const width = Math.min(34, Math.max(...tips.map((t) => t.command.length)) + 2);
-    for (const t of tips) {
-      out.push(`  ${t.command.padEnd(width)}${t.why}`);
-      const name = commandOfTip(t, (n) => names.has(n));
-      if (name) listed.add(name);
-    }
-
-    // 2. what people do every day
-    const everyday = EVERYDAY.filter((n) => names.has(n) && !listed.has(n));
-    if (everyday.length) {
-      out.push('', 'Every day:');
-      for (const n of everyday) {
-        listed.add(n);
-        out.push(`  ${n.padEnd(width)}${brief(byName.get(n)!.summary)}`);
-      }
-    }
-
-    // 3. the rest, by what they are about
-    const rest = shown.filter((c) => !listed.has(c.name));
-    const used = new Set<string>();
-    const section = (title: string, cmds: Command[]) => {
-      if (!cmds.length) return;
-      out.push('', `${title}:`);
-      for (const c of cmds) {
-        used.add(c.name);
-        out.push(`  ${c.name.padEnd(width)}${c.summary}`);
-      }
-    };
-    for (const g of GROUPS) {
-      section(g.title, rest.filter((c) => g.names.includes(noun(c))).sort((a, b) => g.names.indexOf(noun(a)) - g.names.indexOf(noun(b)) || a.name.localeCompare(b.name)));
-    }
-    section('Other', rest.filter((c) => !used.has(c.name)).sort((a, b) => a.name.localeCompare(b.name)));
-    out.push('', 'help <command> explains one (help product new) · ? lists the keys · Ctrl+C or /exit to quit.');
-    return out.join('\n');
-  },
+  examples: ['help', 'help spl', 'help spl new'],
+  run: ({ args, session }) => (args.includes('--markdown') ? commandReference() : helpText(args, session)),
 };
 
 const keys: Command = {
@@ -107,7 +144,11 @@ const keys: Command = {
   aliases: ['?'],
   summary: 'Show keyboard shortcuts',
   usage: 'keys',
-  run: () => KEYS_HELP,
+  run: ({ dialog }) => {
+    if (!dialog) return KEYS_HELP;
+    dialog(keysDialog());
+    return '';
+  },
 };
 
 const clear: Command = {

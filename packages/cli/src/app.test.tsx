@@ -61,7 +61,7 @@ test('mounts and renders the welcome panel, prompt and status line', async () =>
   expect(frame).toContain('Welcome to LINEA');
   expect(frame).toContain('v9.9.9');
   expect(frame).toContain('❯');
-  expect(frame).toContain('? shortcuts');
+  expect(frame).toContain('? keys');
   t.renderer.destroy();
 });
 
@@ -84,7 +84,7 @@ test('help lists the commands, the useful ones for where you are first', async (
 
   await t.mockInput.typeText('help');
   t.mockInput.pressEnter();
-  await t.waitForFrame((f) => f.includes('Start here') && f.includes('spl new') && f.includes('Ctrl+C or /exit to quit'));
+  await t.waitForFrame((f) => f.includes('Start here') && f.includes('Commands:') && f.includes('help <command> explains one'));
   t.renderer.destroy();
 });
 
@@ -170,9 +170,9 @@ test('a command that only the server can do says to sign in', async () => {
   try {
     const t = await testRender(() => <App version="9.9.9" />, { width: 100, height: 30 });
     await t.renderOnce();
-    await t.mockInput.typeText('namespaces');
+    await t.mockInput.typeText('admin namespaces');
     t.mockInput.pressEnter();
-    await t.waitForFrame((f) => f.includes('namespaces needs the LINEA server'));
+    await t.waitForFrame((f) => f.includes('admin namespaces needs the LINEA server'));
     t.renderer.destroy();
   } finally {
     restore();
@@ -185,7 +185,7 @@ test('making an SPL moves the window into it, and cd moves it out again', async 
     const t = await testRender(() => <App version="9.9.9" />, { width: 100, height: 40 });
     await t.renderOnce();
 
-    await t.mockInput.typeText('spl new Shop --plain --local');
+    await t.mockInput.typeText('spl new Shop --kind plain --local');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('Created Shop'));
     // the status line is about the SPL, and what follows acts on it
@@ -251,7 +251,7 @@ test('Tab after "cd " offers the SPLs by name, and the products of the SPL you a
     process.chdir(workdir);
     const t = await testRender(() => <App version="9.9.9" />, { width: 100, height: 40 });
     await t.renderOnce();
-    await t.mockInput.typeText('spl new Shop --plain --local');
+    await t.mockInput.typeText('spl new Shop --kind plain --local');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('Created Shop'));
     await t.mockInput.typeText('product new web');
@@ -467,6 +467,298 @@ test('the list follows the folders: a module made from outside shows up without 
       }
     });
     expect(t.captureCharFrame()).toContain('payments');
+    t.renderer.destroy();
+  } finally {
+    home.restore();
+  }
+});
+
+test('spl new with no name guides you: the kind, the name, what it is made of (with its graph), and the command it runs', async () => {
+  const home = isolatedHome({ mode: 'offline' });
+  try {
+    for (const m of ['users', 'maps']) fs.mkdirSync(path.join(home.workdir, 'modules', m, '.linea'), { recursive: true });
+    fs.writeFileSync(path.join(home.workdir, 'modules', 'users', '.linea', 'module.json'), JSON.stringify({ name: 'users', version: '1.0.0', requires: { modules: {}, metamodels: {} }, offers: {} }));
+    fs.writeFileSync(path.join(home.workdir, 'modules', 'maps', '.linea', 'module.json'), JSON.stringify({ name: 'maps', version: '1.0.0', requires: { modules: { 'file:modules/users': '*' }, metamodels: {} }, offers: {} }));
+    process.chdir(home.workdir);
+
+    const t = await testRender(() => <App version="9.9.9" />, { width: 120, height: 50 });
+    await t.renderOnce();
+    await t.mockInput.typeText('spl new');
+    t.mockInput.pressEnter();
+    // the three kinds, as in the web interface
+    await t.waitForFrame((f) => f.includes('What is it made of?') && f.includes('Modular') && f.includes('Project') && f.includes('Plain'));
+    t.mockInput.pressEnter();
+    await t.waitForFrame((f) => f.includes('Name of the modular SPL'));
+    await t.mockInput.typeText('gis');
+    t.mockInput.pressEnter();
+    await t.waitForFrame((f) => f.includes('Choose the modules') && f.includes('maps') && f.includes('users'));
+    // Tab chooses: maps brings users in, and the graph shows both
+    t.mockInput.pressTab();
+    await t.waitForFrame((f) => f.includes('[x] maps') && f.includes('users v1.0.0') && f.includes('■ gis'));
+    t.mockInput.pressEnter();
+    await t.waitForFrame((f) => f.includes('It will run:') && f.includes('spl new gis --kind modular --modules maps'));
+    t.mockInput.pressEnter();
+    // it ran: the SPL is there, and the window is in it
+    await t.waitForFrame((f) => footer(f).includes('gis'));
+    expect(JSON.parse(fs.readFileSync(path.join(home.workdir, 'gis', 'spl.json'), 'utf8'))).toMatchObject({ kind: 'modular' });
+    t.renderer.destroy();
+  } finally {
+    home.restore();
+  }
+});
+
+test('typing a dash offers the flags of the command, a flag with a few values offers them, and the usage stays under the prompt', async () => {
+  const home = isolatedHome({ mode: 'offline' });
+  try {
+    const t = await testRender(() => <App version="9.9.9" />, { width: 120, height: 40 });
+    await t.renderOnce();
+    await t.mockInput.typeText('spl new gis --k');
+    await t.waitForFrame((f) => f.includes('› --kind') && f.includes('what it is made of'));
+    t.mockInput.pressTab();
+    // the values of the flag
+    await t.waitForFrame((f) => f.includes('› modular') && f.includes('project') && f.includes('plain'));
+    t.mockInput.pressTab();
+    // nothing left to offer: the line says how the command is used
+    await t.waitForFrame((f) => f.includes('spl new [name] [--kind modular|project|plain]'));
+    // Esc closes a menu first, and clears the line on the second press
+    await t.mockInput.typeText('--');
+    await t.waitForFrame((f) => f.includes('› --'));
+    t.mockInput.pressEscape();
+    await Bun.sleep(150);
+    await t.renderOnce();
+    await t.waitForFrame((f) => !f.includes('Tab complete · Enter run'));
+    expect(t.captureCharFrame()).toContain('spl new gis --kind modular --');
+    t.mockInput.pressEscape();
+    await Bun.sleep(150);
+    await t.renderOnce();
+    await t.waitForFrame((f) => !f.includes('spl new gis --kind modular --'));
+    t.renderer.destroy();
+  } finally {
+    home.restore();
+  }
+});
+
+test('the code panel takes the keys with Ctrl+T: move in the tree, open a file, wrap lines, and Esc gives the keys back', async () => {
+  const home = isolatedHome({ mode: 'offline' });
+  try {
+    const spl = path.join(home.workdir, 'gis');
+    fs.mkdirSync(path.join(spl, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(spl, 'spl.json'), JSON.stringify({ name: 'gis', kind: 'plain' }));
+    fs.writeFileSync(path.join(spl, 'notes.md'), '# Notes\n' + 'a very long line that does not fit in the panel '.repeat(6) + '\n');
+    process.chdir(spl);
+    const t = await testRender(() => <App version="9.9.9" />, { width: 150, height: 40 });
+    await t.renderOnce();
+    t.mockInput.pressKey('o', { ctrl: true });
+    await t.waitForFrame((f) => f.includes('spl.json') && f.includes('notes.md'));
+    t.mockInput.pressKey('t', { ctrl: true });
+    await t.waitForFrame((f) => f.includes('w wrap off'));
+    // the first row is notes.md: open it, then move to spl.json and back
+    t.mockInput.pressEnter();
+    await t.waitForFrame((f) => f.includes('# Notes') || f.includes('Notes'));
+    t.mockInput.pressKey('w');
+    await t.waitForFrame((f) => f.includes('w wrap on'));
+    t.mockInput.pressKey('w');
+    await t.waitForFrame((f) => f.includes('w wrap off'));
+    t.mockInput.pressEscape();
+    await Bun.sleep(150);
+    await t.renderOnce();
+    await t.waitForFrame((f) => !f.includes('w wrap'));
+    t.renderer.destroy();
+  } finally {
+    home.restore();
+  }
+});
+
+test('product new with no name lists the features of the SPL to tick, and runs product new with them', async () => {
+  const { checkLocalLine } = await import('./core/workspace.js');
+  const home = isolatedHome({ mode: 'offline' });
+  try {
+    const t = await testRender(() => <App version="9.9.9" />, { width: 120, height: 45 });
+    await t.renderOnce();
+    await t.mockInput.typeText('spl new Shop --kind plain');
+    t.mockInput.pressEnter();
+    await t.waitForFrame((f) => f.includes('Created Shop'));
+    const lineDir = path.join(home.workdir, 'Shop');
+    fs.writeFileSync(path.join(lineDir, 'models', 'featuremodel.featuremodel'), 'featuremodel Shop feature Shop {\n  optional {\n    feature Cart\n    feature Wishlist\n  }\n}\n');
+    await checkLocalLine(home.workdir, lineDir);
+    await t.mockInput.typeText('product new');
+    t.mockInput.pressEnter();
+    await t.waitForFrame((f) => f.includes('Name of the product'));
+    await t.mockInput.typeText('web');
+    t.mockInput.pressEnter();
+    await t.waitForFrame((f) => f.includes('features it selects') && f.includes('Cart') && f.includes('Wishlist'));
+    t.mockInput.pressTab();
+    t.mockInput.pressArrow('down');
+    t.mockInput.pressTab();
+    await t.waitForFrame((f) => f.includes('[x] Cart') && f.includes('[x] Wishlist'));
+    t.mockInput.pressEnter();
+    await t.waitForFrame((f) => f.includes('product new web --features Cart,Wishlist'));
+    t.mockInput.pressEnter();
+    await t.waitForFrame((f) => f.includes('Created web'));
+    t.renderer.destroy();
+  } finally {
+    home.restore();
+  }
+});
+
+test('the slash menu is a short list of groups, not every command: a group row shows its verbs and Tab opens it', async () => {
+  const home = isolatedHome({ mode: 'offline' });
+  try {
+    const t = await testRender(() => <App version="9.9.9" />, { width: 120, height: 45 });
+    await t.renderOnce();
+    await t.mockInput.typeText('/');
+    await t.waitForFrame((f) => f.includes('/spl new') && f.includes('type to narrow'));
+    const menu = t.captureCharFrame();
+    // verbs are not rows of their own at this level
+    expect(menu).not.toContain('/spl delete');
+    expect(menu).toContain('type to narrow');
+    // typing the noun narrows to what is suggested here and the group; the group opens with Tab
+    await t.mockInput.typeText('spl');
+    await t.waitForFrame((f) => f.includes('/spl ›') && f.includes('list · new · show'));
+    t.mockInput.pressArrow('down');
+    await t.waitForFrame((f) => f.includes('Tab open the group'));
+    t.mockInput.pressTab();
+    await t.waitForFrame((f) => f.includes('/spl list') && f.includes('/spl new'));
+    t.renderer.destroy();
+  } finally {
+    home.restore();
+  }
+});
+
+test('Tab after a command lists the names it takes: SPLs for spl show, modules for spl add and module show, words for mode', async () => {
+  const home = isolatedHome({ mode: 'offline' });
+  try {
+    fs.mkdirSync(path.join(home.workdir, 'gis'), { recursive: true });
+    fs.writeFileSync(path.join(home.workdir, 'gis', 'spl.json'), JSON.stringify({ name: 'gis', kind: 'modular', modules: { 'file:modules/users': '*' }, metamodels: {} }));
+    fs.mkdirSync(path.join(home.workdir, 'modules', 'users', '.linea'), { recursive: true });
+    fs.writeFileSync(path.join(home.workdir, 'modules', 'users', '.linea', 'module.json'), JSON.stringify({ name: 'users', version: '1.0.0', requires: { modules: {}, metamodels: {} }, offers: {} }));
+    const t = await testRender(() => <App version="9.9.9" />, { width: 120, height: 45 });
+    await t.renderOnce();
+    const clear = async () => {
+      t.mockInput.pressKey('u', { ctrl: true });
+      await t.renderOnce();
+    };
+    await t.mockInput.typeText('spl show');
+    t.mockInput.pressTab();
+    await t.waitForFrame((f) => /gis +SPL ·/.test(f));
+    await clear();
+    await t.mockInput.typeText('spl add ');
+    await t.waitForFrame((f) => /users +module v1\.0\.0/.test(f));
+    await clear();
+    await t.mockInput.typeText('module show ');
+    await t.waitForFrame((f) => /users +module v1\.0\.0/.test(f));
+    await clear();
+    await t.mockInput.typeText('mode ');
+    await t.waitForFrame((f) => /[› ]server\s*│?\s*\n.*[› ]offline|[› ]server +[│ ]*\n/.test(f) || (f.includes('↑↓ select') && /server/.test(f.split('\n').slice(-12).join('\n'))));
+    await clear();
+    await t.mockInput.typeText('help sp');
+    await t.waitForFrame((f) => f.includes('↑↓ select') && /[› ]spl\b/.test(f.split('\n').slice(-12).join('\n')));
+    t.renderer.destroy();
+  } finally {
+    home.restore();
+  }
+});
+
+test('buttons under the conversation do what the command does: a list, the guided SPL, and the graph of the SPL you are in', async () => {
+  const home = isolatedHome({ mode: 'offline' });
+  try {
+    fs.mkdirSync(path.join(home.workdir, 'modules', 'users', '.linea'), { recursive: true });
+    fs.writeFileSync(path.join(home.workdir, 'modules', 'users', '.linea', 'module.json'), JSON.stringify({ name: 'users', version: '1.0.0', requires: { modules: {}, metamodels: {} }, offers: {} }));
+    const t = await testRender(() => <App version="9.9.9" />, { width: 150, height: 45 });
+    await t.renderOnce();
+    const click = async (label: string) => {
+      const lines = t.captureCharFrame().split('\n');
+      const row = lines.findIndex((l) => l.includes(label));
+      expect(row).toBeGreaterThan(-1);
+      await t.mockMouse.click(lines[row]!.indexOf(label) + 1, row);
+    };
+    await click('≡ SPLs');
+    await t.waitForFrame((f) => f.includes('No SPLs yet'));
+    await click('+ SPL');
+    await t.waitForFrame((f) => f.includes('What is it made of?'));
+    t.mockInput.pressEscape();
+    await Bun.sleep(150);
+    await t.renderOnce();
+    // inside an SPL the buttons are about it: its graph opens in a panel
+    await t.mockInput.typeText('spl new gis --modules users');
+    t.mockInput.pressEnter();
+    await t.waitForFrame((f) => f.includes('◈ graph') && f.includes('✓ check'));
+    await click('◈ graph');
+    await t.waitForFrame((f) => f.includes('gis: what it uses') && f.includes('users'));
+    t.renderer.destroy();
+  } finally {
+    home.restore();
+  }
+});
+
+test('dragging the divider resizes the list by the distance the pointer travelled, in either direction', async () => {
+  const home = isolatedHome({ mode: 'offline' });
+  try {
+    const t = await testRender(() => <App version="9.9.9" />, { width: 150, height: 40 });
+    await t.renderOnce();
+    const dividerColumn = (): number => {
+      const row = t.captureCharFrame().split('\n')[3] ?? '';
+      return row.indexOf('│');
+    };
+    const before = dividerColumn();
+    expect(before).toBeGreaterThan(10);
+    await t.mockMouse.drag(before, 3, before + 12, 3);
+    await t.renderOnce();
+    expect(dividerColumn()).toBe(before + 12);
+    await t.mockMouse.drag(before + 12, 3, before + 4, 3);
+    await t.renderOnce();
+    expect(dividerColumn()).toBe(before + 4);
+    t.renderer.destroy();
+  } finally {
+    home.restore();
+  }
+});
+
+test('only the conversation can be selected with the mouse: a drag over the panels selects nothing', async () => {
+  const home = isolatedHome({ mode: 'offline' });
+  try {
+    const t = await testRender(() => <App version="9.9.9" />, { width: 150, height: 40 });
+    await t.renderOnce();
+    const lines = t.captureCharFrame().split('\n');
+    // a drag over the words of the welcome in the conversation selects them
+    const chatRow = lines.findIndex((l) => l.includes('Welcome to LINEA'));
+    const col = lines[chatRow]!.indexOf('Welcome');
+    await t.mockMouse.drag(col, chatRow, col + 12, chatRow);
+    await t.renderOnce();
+    expect(t.renderer.hasSelection).toBe(true);
+    t.renderer.clearSelection();
+    // and one over the list at the left selects nothing
+    const listRow = lines.findIndex((l) => l.includes('SPLs ('));
+    await t.mockMouse.drag(2, listRow, 20, listRow);
+    await t.renderOnce();
+    expect(t.renderer.hasSelection).toBe(false);
+    t.renderer.destroy();
+  } finally {
+    home.restore();
+  }
+});
+
+test('a line a button put in the prompt does not come back after another command runs', async () => {
+  const home = isolatedHome({ mode: 'offline' });
+  try {
+    fs.mkdirSync(path.join(home.workdir, 'gis'), { recursive: true });
+    fs.writeFileSync(path.join(home.workdir, 'gis', 'spl.json'), JSON.stringify({ name: 'gis', kind: 'plain' }));
+    process.chdir(home.workdir);
+    const t = await testRender(() => <App version="9.9.9" />, { width: 150, height: 40 });
+    await t.renderOnce();
+    const click = async (label: string) => {
+      const lines = t.captureCharFrame().split('\n');
+      const row = lines.map((l, i) => (l.includes(label) ? i : -1)).filter((i) => i >= 0).at(-1) ?? -1;
+      await t.mockMouse.click(lines[row]!.indexOf(label) + 1, row);
+    };
+    await click('/ commands');
+    await t.waitForFrame((f) => f.includes('❯ /'));
+    // clicking an SPL in the list runs cd, and the prompt is empty afterwards
+    // (the list entry is the first row with that name)
+    const listRow = t.captureCharFrame().split('\n').findIndex((l) => l.includes('● gis') || l.includes('▸ gis'));
+    await t.mockMouse.click(5, listRow);
+    await t.waitForFrame((f) => f.includes('❯ cd gis'));
+    await t.waitForFrame((f) => /❯ Try/.test(f) && !/│ ❯ \//.test(f));
     t.renderer.destroy();
   } finally {
     home.restore();

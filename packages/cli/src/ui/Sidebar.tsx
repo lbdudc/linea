@@ -259,9 +259,11 @@ export function Sidebar(props: {
         </box>
       </Show>
       <box flexGrow={1} />
-      <box flexDirection="column" flexShrink={0} border={['top']} borderStyle="single" borderColor={theme.border}>
-        <For each={props.actions}>{(a) => <ActionRow action={a} inner={inner()} />}</For>
-      </box>
+      <Show when={props.actions.length > 0}>
+        <box flexDirection="column" flexShrink={0} border={['top']} borderStyle="single" borderColor={theme.border}>
+          <For each={props.actions}>{(a) => <ActionRow action={a} inner={inner()} />}</For>
+        </box>
+      </Show>
     </box>
   );
 }
@@ -285,27 +287,19 @@ function ActionRow(props: { action: SidebarAction; inner: number }) {
   );
 }
 
-/** The line between panels: dragging it sideways resizes the panel next to it. It reports where the pointer is. */
-export function Divider(props: { onDrag: (x: number) => void }) {
+/**
+ * The line between two panels: three columns to take hold of, the line in the middle one. It only says where the pointer was pressed
+ * (`onGrab`); the window follows the drag, wherever the pointer goes. (The terminal hands a drag to whatever is under the pointer
+ * when the first move arrives, and a pointer that moves fast has left a one-column line by then.)
+ */
+export function Divider(props: { dragging: boolean; onGrab: (x: number) => void }) {
   // the pointer asks to be a "move" one over it, and the line thickens and takes the brand colour: it is something to take hold of
   const hover = useHover('move');
-  const [dragging, setDragging] = createSignal(false);
-  const active = () => hover.over() || dragging();
+  const active = () => hover.over() || props.dragging;
+  const grab = { ...hover.handlers, onMouseDown: (e: { x: number }) => props.onGrab(e.x) };
   return (
-    <box
-      width={1}
-      flexShrink={0}
-      border={['left']}
-      borderStyle={active() ? 'heavy' : 'single'}
-      borderColor={active() ? theme.brand : theme.border}
-      {...hover.handlers}
-      onMouseDown={(e) => {
-        setDragging(true);
-        props.onDrag(e.x);
-      }}
-      onMouseDrag={(e) => props.onDrag(e.x)}
-      onMouseUp={() => setDragging(false)}
-      onMouseDragEnd={() => setDragging(false)}
-    />
+    <box width={3} flexShrink={0} flexDirection="row" justifyContent="center" {...grab}>
+      <box width={1} border={['left']} borderStyle={active() ? 'heavy' : 'single'} borderColor={active() ? theme.brand : theme.border} {...grab} />
+    </box>
   );
 }

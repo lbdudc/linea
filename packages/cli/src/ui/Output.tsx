@@ -36,7 +36,7 @@ function Block(props: { text: string; kind: 'output' | 'error' | 'info' }) {
 
 export function HistoryView(props: { items: HistoryItem[]; header?: JSX.Element }) {
   return (
-    <scrollbox flexGrow={1} stickyScroll stickyStart="bottom" verticalScrollbarOptions={{ visible: false }}>
+    <scrollbox id="chat" flexGrow={1} stickyScroll stickyStart="bottom" verticalScrollbarOptions={{ visible: false }}>
       {props.header}
       <For each={props.items}>
         {(item) =>

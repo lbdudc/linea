@@ -16,6 +16,7 @@ import {
 import { displayPath } from '../core/workdir.js';
 import type { Command, Session } from './types.js';
 import { requireLine, resolveProductName, workdirOf } from './util.js';
+import { requireFeatureMetamodel } from '../core/seed.js';
 
 const requireModularLine = (session: Session): string => {
   const lineDir = requireLine(session);
@@ -38,6 +39,7 @@ const explain = (error: unknown): string => {
 
 /** An SPL made of modules, here: a folder in the workspace. The window moves into it. */
 export function createModularLineHere(session: Session, name: string, updateSession: (patch: Partial<Session>) => void): string {
+  requireFeatureMetamodel(workdirOf(session));
   const line = createLocalModularLine({ workdir: workdirOf(session), name });
   updateSession({ cwd: line.dir });
   if (session.interactive) process.chdir(line.dir);
@@ -50,6 +52,23 @@ export function createPlainLineHere(session: Session, name: string, updateSessio
   updateSession({ cwd: line.dir });
   if (session.interactive) process.chdir(line.dir);
   return `✓ Created ${line.name} at ${displayPath(line.dir)}. Next: fm show, product new <name>`;
+}
+
+/** A project: a feature model plus the metamodels it uses (names of your workspace, or `gitlab:…` / `github:…` locations), here. */
+export function createProjectLineHere(session: Session, name: string, metamodels: string[], updateSession: (patch: Partial<Session>) => void): string {
+  const workdir = workdirOf(session);
+  requireFeatureMetamodel(workdir);
+  const known = new Set(listLocalPackages(workdir).filter((p) => p.kind === 'metamodel').map((p) => p.name));
+  const ranges: Record<string, string> = {};
+  for (const m of metamodels) {
+    if (/^(gitlab|github|file):/.test(m)) ranges[m] = '*';
+    else if (known.has(m)) ranges[locationOf('metamodel', m)] = '*';
+    else throw new Error(`No metamodel "${m}" in ${displayPath(workdir)}. Make it (metamodel new ${m}) or name one of the git host (module list --remote).`);
+  }
+  const line = createLocalLine({ workdir, name, kind: 'project', metamodels: ranges });
+  updateSession({ cwd: line.dir });
+  if (session.interactive) process.chdir(line.dir);
+  return `✓ Created ${line.name} (project, ${metamodels.length} metamodel(s)) at ${displayPath(line.dir)}. Next: check, product new <name>`;
 }
 
 /** The modules of a modular SPL: the ones it names, and everything they bring in. (What `spl show` adds to an SPL made of modules.) */
@@ -74,7 +93,8 @@ const modules: Command = {
 
 const addmodule: Command = {
   name: 'spl add',
-  summary: 'Add a module (a name of your workspace, or gitlab:… / github:… of the git host); what it needs comes with it',
+  summary: 'Add a module to the SPL; what it needs comes with it',
+  description: 'Add a module (a name of your workspace, or gitlab:… / github:… of the git host); what it needs comes with it',
   usage: 'spl add <module> [range]',
   run: async ({ args, session }) => {
     const name = args[0];
@@ -120,7 +140,8 @@ const rmmodule: Command = {
 
 const check: Command = {
   name: 'check',
-  summary: 'Check an SPL, a product, a module or a metamodel: the one you are in, or name it',
+  summary: 'Check an SPL, product, module or metamodel: here, or by name',
+  description: 'Check an SPL, a product, a module or a metamodel: the one you are in, or name it',
   usage: 'check [product|module|metamodel]',
   arg: 'product',
   run: async ({ args, session, data }) => {

@@ -107,6 +107,10 @@ for (const host of hosts) {
       return (await getCommand(name)!.run(ctx)) as string;
     };
 
+    /** What the old `publish` did: the metamodels, then the modules (each kind has its own command now). */
+    const publishAll = async (flags: string[], workdir: string): Promise<string> =>
+      [await run('metamodel publish', ['--all', '--to', running.root, ...flags], workdir), await run('module publish', ['--all', '--to', running.root, ...flags], workdir)].join('\n');
+
     /** A workspace with a metamodel and a module that needs it. */
     const author = (): string => {
       const dir = workspace();
@@ -120,10 +124,10 @@ for (const host of hosts) {
 
     it('publishes the packages of the workspace, and lists them from the host', async () => {
       const dir = author();
-      expect(await run('publish', [running.root, '--dry-run'], dir)).toMatch(/would publish.*draw[\s\S]*Dry run/);
+      expect(await publishAll(['--dry-run'], dir)).toMatch(/would publish.*draw[\s\S]*Dry run/);
       expect(await run('module list', ['--remote'], workspace())).toMatch(/No modules/);
 
-      const out = await run('publish', [running.root], dir);
+      const out = await publishAll([], dir);
       expect(out).toMatch(/published\s+metamodel shapes v0\.1\.0/);
       expect(out).toMatch(/published\s+module draw v0\.1\.0/);
 
@@ -131,11 +135,11 @@ for (const host of hosts) {
       expect(listed).toContain(running.location('draw'));
       expect(await run('metamodel list', ['--remote'], workspace())).toMatch(/metamodel\s+shapes\s+v0\.1\.0/);
 
-      expect(await run('publish', [running.root], dir)).toMatch(/already published\s+module draw/);
+      expect(await publishAll([], dir)).toMatch(/already published\s+module draw/);
     });
 
     it('uses a module of the host from a local SPL: the library reads it, and what it needs comes with it', async () => {
-      await run('publish', [running.root], author());
+      await publishAll([], author());
 
       const other = workspace();
       const line = createLocalModularLine({ workdir: other, name: 'gis' });
@@ -151,7 +155,7 @@ for (const host of hosts) {
     });
 
     it('does not use a package from where it is not trusted', async () => {
-      await run('publish', [running.root], author());
+      await publishAll([], author());
       process.env['LINEA_TRUSTED_NAMESPACES'] = 'somewhere-else, github:somebody-else';
       const other = workspace();
       const line = createLocalModularLine({ workdir: other, name: 'gis' });

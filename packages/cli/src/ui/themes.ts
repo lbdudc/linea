@@ -17,6 +17,23 @@ export interface ThemeColors {
   border: string;
   /** the line you typed, as a quote in the history */
   quoteBg: string;
+  /** the colours of code (the code panel, `view`) */
+  syntax: SyntaxColors;
+}
+
+export interface SyntaxColors {
+  keyword: string;
+  string: string;
+  number: string;
+  comment: string;
+  type: string;
+  function: string;
+  property: string;
+  tag: string;
+  attribute: string;
+  operator: string;
+  constant: string;
+  punct: string;
 }
 
 export interface ThemeInfo {
@@ -43,6 +60,7 @@ export const THEMES: readonly ThemeInfo[] = [
       fg: '#f1f5f9', // --p-text-color
       border: '#334155', // --p-content-border-color
       quoteBg: '#1e293b', // --p-content-hover-background
+      syntax: { keyword: '#c084fc', string: '#86efac', number: '#fbbf24', comment: '#64748b', type: '#7dd3fc', function: '#93c5fd', property: '#a5b4fc', tag: '#f87171', attribute: '#fbbf24', operator: '#94a3b8', constant: '#fb923c', punct: '#94a3b8' },
     },
   },
   {
@@ -60,6 +78,7 @@ export const THEMES: readonly ThemeInfo[] = [
       fg: '#1e293b', // --p-text-color
       border: '#cbd5e1',
       quoteBg: '#e2e8f0',
+      syntax: { keyword: '#7e22ce', string: '#15803d', number: '#b45309', comment: '#64748b', type: '#0369a1', function: '#1d4ed8', property: '#4338ca', tag: '#b91c1c', attribute: '#b45309', operator: '#475569', constant: '#c2410c', punct: '#475569' },
     },
   },
   {
@@ -77,6 +96,7 @@ export const THEMES: readonly ThemeInfo[] = [
       fg: '#e6e6e6',
       border: '#555555',
       quoteBg: '#2b2b2b',
+      syntax: { keyword: '#d97757', string: '#98c379', number: '#e5c07b', comment: '#6b6b6b', type: '#6cc6d9', function: '#f0a58a', property: '#c8a2c8', tag: '#e06c75', attribute: '#e5c07b', operator: '#9a9a9a', constant: '#d19a66', punct: '#9a9a9a' },
     },
   },
   {
@@ -94,6 +114,7 @@ export const THEMES: readonly ThemeInfo[] = [
       fg: '#e8e8e8',
       border: '#4a4a4a',
       quoteBg: '#2a2a2a',
+      syntax: { keyword: '#ffffff', string: '#d0d0d0', number: '#d0d0d0', comment: '#767676', type: '#e8e8e8', function: '#ffffff', property: '#e8e8e8', tag: '#ffffff', attribute: '#d0d0d0', operator: '#a8a8a8', constant: '#d0d0d0', punct: '#a8a8a8' },
     },
   },
 ];

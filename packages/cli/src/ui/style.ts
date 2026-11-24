@@ -86,3 +86,22 @@ export function colorize(text: string, on: boolean): string {
     .map((line) => parseLine(line).map((p) => (p.tone === 'plain' ? p.text : `${ESC}[38;2;${rgb(TONE_COLOR[p.tone])}m${p.text}${ESC}[0m`)).join(''))
     .join('\n');
 }
+
+/** Lines of toned spans (a drawing: the dependency graph) as text; with `on`, in the colours of the theme as ANSI. */
+export function paintSpans(lines: readonly { text: string; tone?: string }[][], on: boolean): string {
+  const color = (tone: string | undefined): string | undefined =>
+    tone === 'ok' ? theme.success : tone === 'warn' ? theme.warn : tone === 'err' ? theme.error : tone === 'info' ? theme.info : tone === 'dim' ? theme.faint : tone === 'brand' ? theme.brand : undefined;
+  return lines
+    .map((line) =>
+      line
+        .map((s) => {
+          const c = color(s.tone);
+          return on && c ? `\x1b[38;2;${rgb(c)}m${s.text}\x1b[0m` : s.text;
+        })
+        .join(''),
+    )
+    .join('\n');
+}
+
+/** Whether a command run from a shell may colour its own output: a terminal, no `--json`, no NO_COLOR. */
+export const shellColours = (json?: boolean): boolean => Boolean(process.stdout.isTTY) && !json && !process.env['NO_COLOR'];

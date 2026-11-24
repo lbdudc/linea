@@ -235,7 +235,7 @@ describe('commands', () => {
 
   it('refuse to work on an SPL that is not made of modules', async () => {
     const s = session();
-    await run('spl new', ['plain', '--plain', '--local'], s); // a classic SPL, and the session is in it
+    await run('spl new', ['plain', '--kind', 'plain', '--local'], s); // a classic SPL, and the session is in it
     await expect(run('spl modules', [], s)).rejects.toThrow(/not made of modules/);
   });
 });

@@ -51,7 +51,7 @@ function locationUrl(location: string): string {
 
 const browse: Command = {
   name: 'browse',
-  aliases: ['www'],
+  hidden: true,
   summary: 'Open the page of what you are in (or name) in your browser: LINEA if it is there, else its repository',
   usage: 'browse [what] [--repo] [--print]   what: fm · <product> · <module> · <path> · an address or gitlab:group/project',
   flags: ['--repo (the git host, not LINEA)', '--print'],
@@ -90,7 +90,7 @@ const browse: Command = {
 
 const reveal: Command = {
   name: 'reveal',
-  aliases: ['folder', 'explorer', 'finder'],
+  hidden: true,
   summary: 'Show what you are in (or name) in the file manager',
   usage: 'reveal [what] [--print]',
   flags: ['--print'],
@@ -136,7 +136,7 @@ function clipboardCommand(): { command: string; args: string[] } | undefined {
 
 const copy: Command = {
   name: 'copy',
-  aliases: ['path'],
+  hidden: true,
   summary: 'Put the path of what you are in (or name) on the clipboard',
   usage: 'copy [what] [--print]',
   flags: ['--print'],
@@ -156,7 +156,7 @@ const copy: Command = {
 
 const terminal: Command = {
   name: 'terminal',
-  aliases: ['term'],
+  hidden: true,
   summary: 'Open a new terminal window in what you are in (or name)',
   usage: 'terminal [what] [--print]',
   flags: ['--print'],

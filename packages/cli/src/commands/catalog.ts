@@ -35,7 +35,8 @@ const list: Command = {
 
 const add: Command = {
   name: 'registry add',
-  summary: 'Register a package of the git host (it needs a published version) so that LINEA lists it',
+  summary: 'Register a package of the git host in the registry',
+  description: 'Register a package of the git host (it needs a published version) so that LINEA lists it',
   usage: 'registry add <gitlab:group/project|github:owner/repo>',
   run: async ({ args, setStatus, data }) => {
     const location = args.find((a) => !a.startsWith('-'));

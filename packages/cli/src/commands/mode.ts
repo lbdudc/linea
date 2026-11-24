@@ -1,7 +1,6 @@
 import { configureClient, splalm } from '../core/client.js';
 import { clearAuth, saveState } from '../core/credentials.js';
 import { contextLine, modeOf, shortServer } from '../core/mode.js';
-import { commandNamed } from './lookup.js';
 import type { PublicConfig } from '../core/types.js';
 import type { Command, CommandContext } from './types.js';
 
@@ -12,7 +11,8 @@ import type { Command, CommandContext } from './types.js';
 
 const mode: Command = {
   name: 'mode',
-  summary: 'Show or choose the mode: server (the LINEA server) or offline (this machine only)',
+  summary: 'Show or choose the mode: server or offline',
+  description: 'Show or choose the mode: server (the LINEA server) or offline (this machine only)',
   usage: 'mode [server|offline]',
   run: ({ args, session, updateSession }) => {
     const wanted = args.find((a) => !a.startsWith('-'));
@@ -34,8 +34,6 @@ const mode: Command = {
   },
 };
 
-const online: Command = { name: 'online', hidden: true, summary: 'Same as mode server', run: (ctx) => commandNamed('mode').run({ ...ctx, args: ['server'] }) };
-const offline: Command = { name: 'offline', hidden: true, summary: 'Same as mode offline', run: (ctx) => commandNamed('mode').run({ ...ctx, args: ['offline'] }) };
 
 /** An address with its scheme: `linea.example.org` is https, `localhost` and addresses with a port on the machine are http. */
 export function normalizeServer(given: string): string {
@@ -45,6 +43,8 @@ export function normalizeServer(given: string): string {
 
 const server: Command = {
   name: 'server',
+  // `config server <url>` is how it is reached
+  hidden: true,
   summary: 'The LINEA server: show it and the remotes it has, or point linea at another one (that signs you out)',
   usage: 'server [url] [--yes]',
   flags: ['--yes'],
@@ -64,7 +64,7 @@ const server: Command = {
     const baseUrl = normalizeServer(given);
     if (baseUrl === ctx.session.baseUrl.replace(/\/+$/, '')) return `Already on ${baseUrl}.`;
     if (ctx.session.authed && !ctx.args.includes('--yes')) {
-      return `✗ Changing the server signs you out of ${shortServer(ctx.session.baseUrl)}. Run it again with --yes: server ${given} --yes`;
+      return `✗ Changing the server signs you out of ${shortServer(ctx.session.baseUrl)}. Run it again with --yes: config server ${given} --yes`;
     }
     try {
       if (ctx.session.authed) await splalm.post('/api/users/logout');
@@ -79,4 +79,4 @@ const server: Command = {
   },
 };
 
-export const modeCommands: Command[] = [mode, online, offline, server];
+export const modeCommands: Command[] = [mode, server];

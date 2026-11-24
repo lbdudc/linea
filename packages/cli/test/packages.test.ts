@@ -206,17 +206,17 @@ describe('module and metamodel', () => {
       webIdeUrl: '', namespaceId: 1, topics: ['linea-module'], defaultBranch: 'main',
     } as never);
     try {
-      const r = await sh('module', 'clone', 'gitlab:registry/modules/auth');
+      const r = await sh('get', 'gitlab:registry/modules/auth');
       expect(r.err).toBe('');
       expect(r.out).toMatch(/✓ module auth → /);
       expect(r.out).toMatch(/publish puts it back under registry/);
       expect(fs.existsSync(path.join(ws, 'modules', 'auth', '.git'))).toBe(true);
       expect(readOrigin(path.join(ws, 'modules', 'auth'))).toMatchObject({ kind: 'module', publishRoot: 'registry', projectId: 5 });
       expect((await sh('module', 'list')).out).toMatch(/module\s+auth\s+v1\.0\.0/);
-      expect((await sh('module', 'clone', 'gitlab:registry/modules/auth')).out).toMatch(/already here/);
+      expect((await sh('get', 'gitlab:registry/modules/auth')).out).toMatch(/already here/);
 
-      // it is a module, not a metamodel
-      expect((await sh('metamodel', 'clone', 'gitlab:registry/modules/auth')).err).toMatch(/is not a metamodel/);
+      // the old names say where they went
+      expect((await sh('module', 'clone', 'gitlab:registry/modules/auth')).err).toMatch(/is now: get/);
     } finally {
       found.mockRestore();
     }
@@ -243,7 +243,7 @@ describe('spl update and product features', () => {
   });
 
   it('shows, adds and removes the features a product selects, and refuses one that does not exist', async () => {
-    expect((await sh('spl', 'new', 'shop', '--plain', '--local')).code).toBe(0);
+    expect((await sh('spl', 'new', 'shop', '--kind', 'plain', '--local')).code).toBe(0);
     const line = path.join(ws, 'shop');
     await setLineModel(line, 'features\n\tShop\n\t\toptional\n\t\t\tCart\n\t\t\tWishlist\n');
     process.chdir(line);

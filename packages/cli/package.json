@@ -1,6 +1,6 @@
 {
   "name": "@lbdudc/linea-cli",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "description": "LINEA from the terminal: manage software product lines and generate products. Needs the Bun runtime.",
   "main": "src/index.tsx",
@@ -33,7 +33,7 @@
     "typescript": "^5.7.0"
   },
   "license": "Apache-2.0",
-  "author": "Laboratorio de Bases de Datos (LBD) - Universidade da Coruña",
+  "author": "Laboratorio de Bases de Datos (LBD) - Universidade da Coru\u00f1a",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/lbdudc/linea.git",
@@ -49,6 +49,7 @@
   },
   "files": [
     "dist",
+    "assets",
     "README.md"
   ]
 }

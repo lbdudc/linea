@@ -5,9 +5,9 @@ import type { Command } from './types.js';
 /** What only LINEA's server can tell or do: the groups a new SPL can be made under, and rediscovering what its git host has. */
 
 const namespaces: Command = {
-  name: 'namespaces',
+  name: 'admin namespaces',
   summary: 'The groups (GitLab) or accounts (GitHub) a new SPL can be made under',
-  usage: 'namespaces',
+  usage: 'admin namespaces',
   requiresAuth: true,
   run: async () => {
     const all = (await splalm.get('/api/lines/namespaces')) as SplalmNamespace[];
@@ -17,14 +17,16 @@ const namespaces: Command = {
 };
 
 const reconcile: Command = {
-  name: 'reconcile',
-  summary: 'Make LINEA rediscover the SPLs or products its git host has that it missed',
-  usage: 'reconcile <spls|products> [--prune]',
+  name: 'admin reconcile',
+  summary: 'Make LINEA rediscover SPLs or products its git host has',
+  description: 'Make LINEA rediscover the SPLs or products its git host has that it missed',
+  usage: 'admin reconcile <spls|products> [--prune]',
+  flags: ['--prune (archive what the git host no longer has)'],
   requiresAuth: true,
   run: async ({ args }) => {
     const subject = args.find((a) => !a.startsWith('--'));
     const which = subject === 'lines' ? 'spls' : subject;
-    if (which !== 'spls' && which !== 'products') return 'Usage: reconcile <spls|products> [--prune]';
+    if (which !== 'spls' && which !== 'products') return 'Usage: admin reconcile <spls|products> [--prune]';
     const query = args.includes('--prune') ? '?prune=true' : '';
 
     if (which === 'spls') {

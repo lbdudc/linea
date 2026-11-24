@@ -1,6 +1,7 @@
 import { online } from './mode.js';
 import type { Session } from '../commands/types.js';
 import { findContext, type FolderContext } from './context.js';
+import { readOrigin } from './gitops.js';
 import { listLocalLines, listLocalPackages, listLocalProducts, localProductDir } from './workspace.js';
 
 /**
@@ -55,7 +56,11 @@ function merge<T extends SidebarEntry>(here: T[], remote: readonly RemoteItem[] 
   const out = here.map((e) => {
     const found = known.get(e.name);
     known.delete(e.name);
-    return found ? { ...e, where: 'both' as const, ...(found.ref ? { remote: found.ref } : {}) } : e;
+    if (found) return { ...e, where: 'both' as const, ...(found.ref ? { remote: found.ref } : {}) };
+    // a copy that was cloned from LINEA (or sent to it) says so in its folder: it is on both sides even when the list of what LINEA has
+    // does not name it (it has not answered yet, or the project is not one the account is enrolled in)
+    const origin = e.dir ? readOrigin(e.dir) : undefined;
+    return origin ? { ...e, where: 'both' as const, ...(origin.webUrl ? { remote: origin.webUrl } : {}) } : e;
   });
   for (const r of known.values()) out.push(make(r));
   return out.sort(byName);
@@ -77,7 +82,7 @@ export function sidebarOf(session: Session, folder: FolderContext, remote?: Remo
             (p): SidebarEntry => ({
               name: p.name,
               kind: 'product',
-              where: 'here',
+              where: signedIn && readOrigin(localProductDir(l.dir, p.name)) ? 'both' : 'here',
               dir: localProductDir(l.dir, p.name),
               of: l.name,
               current: folder.product?.name === p.name,
