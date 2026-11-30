@@ -1,6 +1,6 @@
 <template>
   <LineShell :id="id" ref="shell" active="model" fill>
-  <div class="fm-root">
+  <div class="fm-root" :class="{ 'fm-root--expanded': expanded }">
   <div v-if="models.length > 1" class="fm-models" role="tablist" :aria-label="$t('modules.line_models')">
     <button
       v-for="m in models"
@@ -37,10 +37,28 @@
         <i class="pi" :class="v.icon" aria-hidden="true" /> {{ v.text }}
       </button>
     </div>
+    <ViewsCustomizer
+      :candidates="candidates"
+      :config="viewConfig"
+      :modified="Boolean(prefs.views[current])"
+      :title="$t('modules.views_customize')"
+      @change="saveChoice"
+      @reset="resetChoice"
+    />
 
     <div class="fm-barra__hueco" />
 
     <PluginSlot name="featureModel.strip" :context="slotContext" />
+
+    <Button
+      outlined
+      size="small"
+      name="models-expand"
+      :icon="expanded ? 'pi pi-window-minimize' : 'pi pi-window-maximize'"
+      :label="expanded ? $t('labels.models_collapse') : $t('labels.models_expand')"
+      :aria-pressed="expanded"
+      @click="toggleExpanded"
+    />
 
     <ModelActions
       :loading="modelLoading"
@@ -68,12 +86,15 @@
           v-else-if="bundle"
           ref="workbench"
           class="fm-workbench"
+          fill
           :bundle="bundle"
           :metamodels="metamodels"
           :offered="offered"
           :offered-metamodels="offered.map((o) => o.metamodel)"
           :metamodel="current"
           :view="shownView"
+          :view-config="workbenchViewConfig"
+          :read-only="readOnly"
           @states="onStates"
         />
       </div>
@@ -109,8 +130,11 @@ import ImpactAction from '../components/feature-model/ImpactAction.vue';
 import ModelActions from '../components/feature-model/ModelActions.vue';
 import DiagnosticList from 'components/modules/DiagnosticList.vue';
 import Skeleton from 'primevue/skeleton';
+import Button from 'primevue/button';
 import Tooltip from 'primevue/tooltip';
+import ViewsCustomizer from 'components/modules/ViewsCustomizer.vue';
 import { BASIC_VIEWS } from 'components/modules/modelViews';
+import { arrangeViews, mergeConfig, useViewPrefs } from 'src/composables/useViewPrefs';
 
 // The editor brings Monaco: it loads after the page is up, so the header, the actions and the requests for the model do not wait for it.
 // A ghost holds its place meanwhile.
@@ -119,10 +143,15 @@ const BangoWorkbench = lazy(() => import('../components/modules/BangoWorkbench.v
 
 export default {
   name: 'FeatureModelEditor',
-  components: { LineShell, ImpactAction, ModelActions, BangoWorkbench, SaveConfirmationDialog, DiagnosticList, PluginSlot, Skeleton },
+  components: { LineShell, ImpactAction, ModelActions, BangoWorkbench, SaveConfirmationDialog, DiagnosticList, PluginSlot, Skeleton, ViewsCustomizer, Button },
   directives: { tooltip: Tooltip },
   props: {
     id: { type: String, required: true }
+  },
+  setup() {
+    // how this person likes the tabs offered (over what the metamodel says)
+    const { prefs, load, setViews } = useViewPrefs();
+    return { prefs, loadPrefs: load, saveViews: setViews };
   },
   data() {
     return {
@@ -144,6 +173,8 @@ export default {
       uvlInvalid: false,
       modelLoading: true,
       showSaveDialog: false,
+      // the editor fills the window, over the header and the tabs of the page
+      expanded: false,
     };
   },
   computed: {
@@ -169,18 +200,28 @@ export default {
     offered() {
       return this.models.filter((m) => m.level > this.levelOfCurrent).map((m) => ({ origin: `level-${m.level}`, metamodel: m.metamodel, text: this.texts[m.metamodel] ?? m.text }));
     },
-    // the views of bango and the ones the feature metamodel brings: the person chooses how the feature model is configured
-    allViews() {
-      const brought = this.engineTick >= 0 ? (this.$refs.workbench?.views?.(this.current) ?? []) : [];
-      // the views of the feature metamodel first (UVL, XML, the feature diagram), then the text and the form
+    // every view the model can be shown in: the ones the metamodel brings (UVL, XML, the feature diagram), then the text and the form
+    candidates() {
+      const brought = this.engineTick >= 0 ? (this.$refs.workbench?.views?.(this.current) ?? []).filter((v) => v.kind === 'visualization') : [];
       return [
         ...brought.map((v) => ({ id: v.id, text: v.label, icon: 'pi-objects-column', title: v.error ?? v.description })),
         ...BASIC_VIEWS.map((v) => ({ id: v.id, text: this.$t(`modules.${v.label}`), icon: v.icon })),
       ];
     },
+    // what the metamodel asks for (its manifest), with what this person chose over it
+    viewConfig() {
+      return mergeConfig(this.bundle?.views?.[this.current], this.prefs.views[this.current]);
+    },
+    workbenchViewConfig() {
+      return Object.fromEntries(this.models.map((m) => [m.metamodel, mergeConfig(this.bundle?.views?.[m.metamodel], this.prefs.views[m.metamodel])]));
+    },
+    // the tabs, as they are offered
+    allViews() {
+      return arrangeViews(this.candidates, this.viewConfig).shown;
+    },
     shownView() {
-      const wanted = this.chosenViews[this.current] ?? (this.isFeatureModel ? 'viz:uvl' : this.allViews[0]?.id);
-      return this.allViews.some((v) => v.id === wanted) ? wanted : 'text';
+      const wanted = this.chosenViews[this.current] ?? arrangeViews(this.candidates, this.viewConfig).defaultId;
+      return this.allViews.some((v) => v.id === wanted) ? wanted : (this.allViews[0]?.id ?? 'text');
     },
     // what the plugins that add to this page (the figures of the model, an analysis panel...) are told about it
     slotContext() {
@@ -192,6 +233,8 @@ export default {
         isFeatureModel: this.isFeatureModel,
         loading: this.modelLoading,
         requestSave: this.saveFeatureModel,
+        // show a feature of the model (the diagram opens the way to it and selects it)
+        reveal: (name) => this.$refs.workbench?.focus?.(name),
       };
     },
     hasUnsavedChanges() {
@@ -203,7 +246,9 @@ export default {
   },
   mounted() {
     this.getFeatureModel();
+    this.loadPrefs();
     window.addEventListener('beforeunload', this.warnBeforeUnload);
+    window.addEventListener('keydown', this.onKeydown);
   },
   // leaving by the side bar, the back arrow or the browser must not lose the edit without asking
   beforeRouteLeave() {
@@ -213,9 +258,34 @@ export default {
     if (this.previewAbort) this.previewAbort.abort();
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     window.removeEventListener('beforeunload', this.warnBeforeUnload);
+    window.removeEventListener('keydown', this.onKeydown);
   },
   methods: {
+    toggleExpanded() {
+      this.expanded = !this.expanded;
+      // the editors measure their box when they are made: they are asked to measure it again in the new one
+      this.$nextTick(() => window.dispatchEvent(new Event('resize')));
+    },
+    onKeydown(event) {
+      if (event.key === 'Escape' && this.expanded) this.toggleExpanded();
+    },
     viewName(id) { return `view-${id.replace(/[^\w-]/g, '-')}`; },
+    async saveChoice(choice) {
+      // the view in front may have been hidden: the tab bar moves to the one that opens first
+      if (choice.hidden?.includes(this.chosenViews[this.current])) this.chosenViews = { ...this.chosenViews, [this.current]: undefined };
+      await this.keepChoice(choice);
+    },
+    resetChoice() {
+      this.chosenViews = { ...this.chosenViews, [this.current]: undefined };
+      return this.keepChoice(undefined);
+    },
+    async keepChoice(choice) {
+      try {
+        await this.saveViews(this.current, choice);
+      } catch (error) {
+        notify({ type: 'negative', message: this.$t(error.response?.data?.error || 'error_messages.view_prefs'), position: 'bottom-right', timeout: 3000 });
+      }
+    },
     // the model is committed: what the header shows of the line (its version) moved with it
     onSaved() {
       this.saved = { ...this.saved, [this.current]: this.fileContent };
@@ -312,9 +382,20 @@ export default {
   background: var(--tile-bg);
 }
 
+.fm-root--expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--p-content-background);
+}
+
 .fm-barra {
   flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
@@ -345,25 +426,25 @@ export default {
   &__hueco { flex-grow: 1; }
 }
 
+// the editor and, beside it, whatever the plugins add (an analysis drawer, say): each sizes itself, the editor takes what is left
 .fm-body {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 470px;
+  display: flex;
 
-  @media (max-width: 1499px) {
-    grid-template-columns: minmax(0, 1fr);
+  @media (max-width: 1099px) {
+    flex-direction: column;
   }
 }
 
 .fm-editor-panel {
   display: flex;
   flex-direction: column;
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border-right: 1px solid var(--p-content-border-color);
   background: var(--code-bg);
 }
 
@@ -389,6 +470,9 @@ export default {
 
 .fm-editor-wrap {
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow: hidden;
   position: relative;
 }
@@ -407,7 +491,7 @@ export default {
 }
 
 .views { display: flex; gap: 2px; border: 1px solid var(--p-content-border-color); border-radius: 8px; padding: 2px; }
-.views__tab { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; border-radius: 6px; padding: 5px 10px; font: inherit; font-size: 13px; color: var(--p-text-muted-color); cursor: pointer; }
+.views__tab { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; background: none; border: 0; border-radius: 6px; padding: 5px 10px; font: inherit; font-size: 13px; color: var(--p-text-muted-color); cursor: pointer; }
 .views__tab:hover { color: var(--p-text-color); }
 .views__tab--active { background: var(--p-content-hover-background); color: var(--p-text-color); }
 .fm-models { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 14px 0; }

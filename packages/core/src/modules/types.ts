@@ -27,12 +27,29 @@ export interface PackageSource {
 }
 
 /** `metamodel.json` */
+/**
+ * How a metamodel wants its instances offered in an editor, for one of its grammars. A view is a bango view id (`text`, `form`, `diagram`, `viz:uvl`...).
+ * It is a default: whoever edits the models may change it for themselves.
+ */
+export interface MetamodelViewConfig {
+  /** the views to show, in this order; the ones left out follow in their own order (unless they are `hidden`) */
+  readonly order?: readonly string[]
+  /** views that are not offered */
+  readonly hidden?: readonly string[]
+  /** the view it opens on */
+  readonly default?: string
+  /** what a view is called, by view id */
+  readonly labels?: Readonly<Record<string, string>>
+}
+
 export interface MetamodelManifest {
   readonly name: string
   readonly version: string
   readonly description?: string
   /** Packages that provide the grammars this one imports: location -> semver range. */
   readonly requires: Readonly<Record<string, string>>
+  /** By grammar name: which views of its instances are offered, in what order, and which one opens first. */
+  readonly views?: Readonly<Record<string, MetamodelViewConfig>>
 }
 
 /** `module.json` */

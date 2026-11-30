@@ -31,6 +31,16 @@ export default {
     return (await api.put('/users/profile', { host })).data;
   },
 
+  /** How the person likes the tabs of the model editors and the metamodel studio offered (theirs alone): `{ views, studio }`. */
+  async viewPrefs() {
+    return (await api.get('/users/me/view-prefs')).data;
+  },
+
+  /** Replaces them as a whole; answers what the server kept. */
+  async setViewPrefs(prefs) {
+    return (await api.put('/users/me/view-prefs', prefs)).data;
+  },
+
   /** The person's own sign-ins (one per browser or device); `current` marks this one. */
   async sessions() {
     return (await api.get('/users/me/sessions')).data;

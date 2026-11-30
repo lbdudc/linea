@@ -59,6 +59,11 @@ const userSchema = new mongoose.Schema({
     }],
     default: [],
   },
+  // How this person likes the views of the models offered (tabs, order, names, the one that opens first), see model/viewPrefs.js. Theirs alone.
+  viewPrefs: {
+    type: mongoose.Schema.Types.Mixed,
+    default: {},
+  },
   // An administrator switched the account off: it signs in nowhere and no token of it works.
   disabled: {
     type: Boolean,

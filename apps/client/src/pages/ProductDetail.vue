@@ -2989,12 +2989,14 @@ export default {
     padding: 12px 20px;
     background: var(--p-content-background);
 
-    .model-editor { display: flex; flex-direction: column; }
-    :deep(.pme) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-    :deep(.pme__main) { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
-    :deep(.workbench) { height: 100%; display: flex; flex-direction: column; }
-    :deep(.workbench__host) { height: 100%; flex: 1; min-height: 0; }
   }
+
+  // the editor takes the height of the page that is left (the same expanded or not), so no model view stops short of its box
+  .model-editor { display: flex; flex-direction: column; }
+  :deep(.pme) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  :deep(.pme__main) { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  :deep(.workbench) { height: 100%; display: flex; flex-direction: column; }
+  :deep(.workbench__host) { height: 100%; flex: 1; min-height: 0; }
 }
 
 .model-selectors-bar {

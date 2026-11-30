@@ -172,6 +172,15 @@ export default class UserController {
     await this.#issueSession(userData, res, { req });
   });
 
+  // how this person likes the tabs of the model editors (and the metamodel studio) offered: theirs alone
+  getViewPrefs = asyncHandler(async (req, res) => {
+    res.status(200).send(await this.userService.getViewPrefs({ userId: req.userId }));
+  });
+
+  setViewPrefs = asyncHandler(async (req, res) => {
+    res.status(200).send(await this.userService.setViewPrefs({ userId: req.userId, prefs: req.body }));
+  });
+
   // the profile: the host LINEA shows the lines and products of. Answers like a session does, so the client takes the new `activeHost` from it.
   setProfile = asyncHandler(async (req, res) => {
     const user = await this.userService.setActiveHost({ userId: req.userId, host: req.body.host });

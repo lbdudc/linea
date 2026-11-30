@@ -1,6 +1,6 @@
 import { readPackageText } from '../packages/source.js'
 import { METAMODEL_FOLDERS, metamodelPath, type MetamodelFileKind } from './layout.js'
-import type { ResolvedMetamodel, ResolvedSpl } from '../types.js'
+import type { MetamodelViewConfig, ResolvedMetamodel, ResolvedSpl } from '../types.js'
 
 const SCRIPT_KINDS = ['constraints', 'spec', 'import', 'scope'] as const
 
@@ -63,9 +63,11 @@ export interface MetamodelBundle {
   readonly scopes: Record<string, string>
   /** by grammar name: what the metamodel brings to draw its instances with (page code, so it is not part of what an engine is given) */
   readonly visualizations: Record<string, string>
+  /** by grammar name: how the metamodel wants its views offered (`views` of its manifest); a default the editor's user may change */
+  readonly views: Record<string, MetamodelViewConfig>
 }
 
-const BUNDLE_KEYS: Record<ScriptKind, Exclude<keyof MetamodelBundle, 'grammars'>> = {
+const BUNDLE_KEYS: Record<ScriptKind, 'constraints' | 'specs' | 'imports' | 'scopes'> = {
   constraints: 'constraints',
   spec: 'specs',
   import: 'imports',
@@ -74,8 +76,9 @@ const BUNDLE_KEYS: Record<ScriptKind, Exclude<keyof MetamodelBundle, 'grammars'>
 
 /** The grammars and scripts of the metamodels an SPL resolved to, to load into an engine somewhere else (a browser, say). */
 export const readMetamodelBundle = async ({ resolved }: { resolved: ResolvedSpl }): Promise<MetamodelBundle> => {
-  const bundle: MetamodelBundle = { grammars: {}, constraints: {}, specs: {}, imports: {}, scopes: {}, visualizations: {} }
+  const bundle: MetamodelBundle = { grammars: {}, constraints: {}, specs: {}, imports: {}, scopes: {}, visualizations: {}, views: {} }
   for (const pkg of resolved.metamodels) {
+    for (const [grammar, config] of Object.entries(pkg.manifest.views ?? {})) bundle.views[grammar] = config
     for (const { grammar, text, scripts, visualizations } of await readMetamodelFiles({ pkg })) {
       bundle.grammars[grammar] = text
       if (visualizations !== undefined) bundle.visualizations[grammar] = visualizations

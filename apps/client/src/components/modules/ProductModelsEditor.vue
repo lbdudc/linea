@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import productModelService from 'src/services/productModelService'
 import { notify } from 'src/composables/useNotify'
 import { describeError } from './describeError'
@@ -9,6 +9,8 @@ import Button from 'primevue/button'
 import Message from 'primevue/message'
 import { useT } from 'src/composables/useT'
 import { MODEL_VIEWS } from './modelViews'
+import ViewsCustomizer from './ViewsCustomizer.vue'
+import { arrangeViews, mergeConfig, useViewPrefs } from 'src/composables/useViewPrefs'
 
 /**
  * The model of one metamodel of a product, edited with bango's views. It sits in the "models" tab of the product, next to the other
@@ -35,23 +37,51 @@ const savedTexts = ref(Object.fromEntries(props.overview.metamodels.map((m) => [
 const saving = ref(false)
 const actionError = ref(null)
 const serverReport = ref(null)
-const showOffered = ref(false)
+// what the modules offer is shown in every view (the diagram draws it by default too); the button hides it
+const showOffered = ref(true)
 const workbench = ref(null)
 
 const metamodels = computed(() => props.overview.metamodels)
-const brought = computed(() => (engineTick.value >= 0 ? (workbench.value?.views?.(props.metamodel) ?? []) : []))
-// what the person chose for each metamodel; until then, the feature selection is looked at as a tree of features and the rest as text
+// how this person likes the tabs offered (over what the metamodel says)
+const { prefs, load: loadPrefs, setViews } = useViewPrefs()
+onMounted(loadPrefs)
+const brought = computed(() => (engineTick.value >= 0 ? (workbench.value?.views?.(props.metamodel) ?? []).filter((v) => v.kind === 'visualization') : []))
+// what the person chose for each metamodel; until then, what the metamodel asks for (its manifest), else the text
 const chosen = ref({})
-const preferred = (name) => (name === 'featureselection' && brought.value.some((v) => v.id === 'viz:feature-tree') ? 'viz:feature-tree' : 'text')
-const view = computed(() => chosen.value[props.metamodel] ?? preferred(props.metamodel))
+const viewConfig = computed(() => {
+  const config = mergeConfig(props.overview.bundle?.views?.[props.metamodel], prefs.value.views[props.metamodel])
+  // a metamodel that says nothing: the feature selection is looked at as a tree of features and the rest as text
+  const legacy = props.metamodel === 'featureselection' && brought.value.some((v) => v.id === 'viz:feature-tree') ? 'viz:feature-tree' : 'text'
+  return { ...config, default: config.default ?? legacy }
+})
+const workbenchViewConfig = computed(() => Object.fromEntries(metamodels.value.map((m) => [m.name, mergeConfig(props.overview.bundle?.views?.[m.name], prefs.value.views[m.name])])))
 // the views of the metamodel first, then the text and the form; the rest (diagram, AST, JSON...) are in a menu of their own
 const MAIN = ['text', 'form']
-const allViews = computed(() => [
+const candidates = computed(() => [
   ...brought.value.map((v) => ({ id: v.id, text: v.label, icon: 'pi-objects-column', title: v.error ?? v.description })),
-  ...MODEL_VIEWS.filter((v) => MAIN.includes(v.id)).map((v) => ({ id: v.id, text: t(`modules.${v.label}`), icon: v.icon })),
+  ...MODEL_VIEWS.map((v) => ({ id: v.id, text: t(`modules.${v.label}`), icon: v.icon })),
 ])
-const moreViews = computed(() => MODEL_VIEWS.filter((v) => !MAIN.includes(v.id)).map((v) => ({ id: v.id, text: t(`modules.${v.label}`) })))
-const everyView = computed(() => [...allViews.value, ...moreViews.value])
+const arrangement = computed(() => arrangeViews(candidates.value, viewConfig.value))
+const isMain = (v) => v.id.startsWith('viz:') || MAIN.includes(v.id)
+const allViews = computed(() => arrangement.value.shown.filter(isMain))
+const moreViews = computed(() => arrangement.value.shown.filter((v) => !isMain(v)))
+const everyView = computed(() => arrangement.value.shown)
+const view = computed(() => chosen.value[props.metamodel] ?? arrangement.value.defaultId)
+const keepChoice = async (choice) => {
+  try {
+    await setViews(props.metamodel, choice)
+  } catch (error) {
+    notify({ type: 'negative', message: describeError(error, t).message, timeout: 3000 })
+  }
+}
+const saveChoice = (choice) => {
+  if (choice.hidden?.includes(chosen.value[props.metamodel])) chosen.value = { ...chosen.value, [props.metamodel]: undefined }
+  return keepChoice(choice)
+}
+const resetChoice = () => {
+  chosen.value = { ...chosen.value, [props.metamodel]: undefined }
+  return keepChoice(undefined)
+}
 // a view the metamodel in front does not have (it was another metamodel's) is left for the text
 const shownView = computed(() => (everyView.value.some((v) => v.id === view.value) ? view.value : 'text'))
 const viewName = (id) => `view-${id.replace(/[^\w-]/g, '-')}`
@@ -151,6 +181,14 @@ defineExpose({ save, dirty: () => dirtyNames() })
         <option value="" disabled>{{ $t('modules.views_more') }}</option>
         <option v-for="v in moreViews" :key="v.id" :value="v.id">{{ v.text }}</option>
       </select>
+      <ViewsCustomizer
+        :candidates="candidates"
+        :config="viewConfig"
+        :modified="Boolean(prefs.views[metamodel])"
+        :title="$t('modules.views_customize')"
+        @change="saveChoice"
+        @reset="resetChoice"
+      />
       <span v-if="current" class="pme__file ident">.linea/models/{{ current.name }}.{{ current.extension }}</span>
       <Button
         v-if="offeredFor.length"
@@ -173,8 +211,6 @@ defineExpose({ save, dirty: () => dirtyNames() })
       />
     </div>
 
-    <p v-if="current && current.requires.length" class="pme__needs">{{ $t('modules.also_needs') }} {{ current.requires.join(', ') }}</p>
-
     <div class="pme__main">
       <BangoWorkbench
         ref="workbench"
@@ -186,11 +222,11 @@ defineExpose({ save, dirty: () => dirtyNames() })
         :offered-metamodels="(overview.configuration ?? []).map((c) => c.metamodel)"
         :metamodel="metamodel"
         :view="shownView"
+        :view-config="workbenchViewConfig"
         @states="onStates"
         @layouts="onLayouts"
       />
-      <aside v-if="showOffered" class="pme__offered" :aria-label="$t('modules.offered')">
-        <p class="pme__hint">{{ $t('modules.offered_hint') }}</p>
+      <aside v-if="showOffered && offeredFor.length" class="pme__offered" :aria-label="$t('modules.offered')">
         <details v-for="o in offeredFor" :key="`${o.origin}:${o.metamodel}`" class="offer" open>
           <summary>
             <span class="ident">{{ o.origin }}</span>
@@ -214,12 +250,10 @@ defineExpose({ save, dirty: () => dirtyNames() })
 .pme { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .pme__bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .pme__file { margin-left: auto; font-size: 12px; color: var(--p-text-muted-color); }
-.pme__needs { margin: 0; font-size: 12px; color: var(--p-text-muted-color); }
 .pme__sub { margin: 4px 0 0; font-size: 12px; font-weight: 600; color: var(--p-text-muted-color); text-transform: uppercase; letter-spacing: 0.04em; }
 .pme__main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
 .pme__main:has(.pme__offered) { grid-template-columns: minmax(0, 1fr) 280px; }
 .pme__toggle--on { background: var(--p-content-hover-background); }
-.pme__hint { margin: 0 0 10px; font-size: 12px; color: var(--p-text-muted-color); }
 .views { display: flex; gap: 2px; border: 1px solid var(--p-content-border-color); border-radius: 8px; padding: 2px; }
 .views__more { background: none; border: 1px solid var(--p-content-border-color); border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 13px; color: var(--p-text-muted-color); cursor: pointer; }
 .views__more--active { background: var(--p-content-hover-background); color: var(--p-text-color); }

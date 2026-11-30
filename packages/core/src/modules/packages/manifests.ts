@@ -6,6 +6,7 @@ import type {
   Lock,
   LockEntry,
   MetamodelManifest,
+  MetamodelViewConfig,
   ModuleManifest,
   PackageKind,
   RegistryEntry,
@@ -101,6 +102,61 @@ const readOffers = (value: unknown, problems: string[]): Record<string, string> 
   return offers
 }
 
+const VIEW_ID_PATTERN = /^[A-Za-z][\w:.-]{0,63}$/
+const MAX_VIEW_LABEL = 60
+
+const readViewIds = (value: unknown, where: string, problems: string[]): string[] | undefined => {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.some((id) => typeof id !== 'string' || !VIEW_ID_PATTERN.test(id))) {
+    problems.push(`${where} must be a list of view ids such as "text" or "viz:uvl"`)
+    return undefined
+  }
+  return [...new Set(value as string[])]
+}
+
+/** `{ grammar: { order?, hidden?, default?, labels? } }`, validated; what is not understood is reported, not guessed. */
+const readViews = (value: unknown, problems: string[]): Record<string, MetamodelViewConfig> | undefined => {
+  if (value === undefined) return undefined
+  if (!isPlainObject(value)) {
+    problems.push('"views" must be an object of grammar -> { order, hidden, default, labels }')
+    return undefined
+  }
+  const views: Record<string, MetamodelViewConfig> = {}
+  for (const [grammar, raw] of Object.entries(value)) {
+    const where = `views.${grammar}`
+    if (!NAME_PATTERN.test(grammar)) problems.push(`"views": "${grammar}" is not a valid grammar name`)
+    else if (!isPlainObject(raw)) problems.push(`"${where}" must be an object`)
+    else {
+      const order = readViewIds(raw.order, `"${where}.order"`, problems)
+      const hidden = readViewIds(raw.hidden, `"${where}.hidden"`, problems)
+      let defaultView: string | undefined
+      if (raw.default !== undefined) {
+        if (typeof raw.default !== 'string' || !VIEW_ID_PATTERN.test(raw.default)) problems.push(`"${where}.default" must be a view id`)
+        else defaultView = raw.default
+      }
+      let labels: Record<string, string> | undefined
+      if (raw.labels !== undefined) {
+        if (!isPlainObject(raw.labels)) problems.push(`"${where}.labels" must be an object of view id -> name`)
+        else {
+          labels = {}
+          for (const [id, label] of Object.entries(raw.labels)) {
+            if (!VIEW_ID_PATTERN.test(id) || typeof label !== 'string' || label.trim() === '' || label.length > MAX_VIEW_LABEL) {
+              problems.push(`"${where}.labels": "${id}" needs a name of 1 to ${MAX_VIEW_LABEL} characters`)
+            } else labels[id] = label
+          }
+        }
+      }
+      views[grammar] = {
+        ...(order === undefined ? {} : { order }),
+        ...(hidden === undefined ? {} : { hidden }),
+        ...(defaultView === undefined ? {} : { default: defaultView }),
+        ...(labels === undefined ? {} : { labels })
+      }
+    }
+  }
+  return views
+}
+
 export const parseMetamodelManifest = ({ content }: { content: string }): MetamodelManifest => {
   const label = METAMODEL_MANIFEST_PATH
   const raw = parseJson(content, label)
@@ -109,8 +165,9 @@ export const parseMetamodelManifest = ({ content }: { content: string }): Metamo
   const version = readVersion(raw, problems)
   const description = readDescription(raw, problems)
   const requires = readRanges(raw.requires, '"requires"', problems)
+  const views = readViews(raw.views, problems)
   if (problems.length > 0) return fail(label, problems)
-  return { name, version, ...(description === undefined ? {} : { description }), requires }
+  return { name, version, ...(description === undefined ? {} : { description }), requires, ...(views === undefined ? {} : { views }) }
 }
 
 export const parseModuleManifest = ({ content }: { content: string }): ModuleManifest => {

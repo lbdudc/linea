@@ -129,3 +129,25 @@ describe('parseLock / serializeLock', () => {
     expect(() => parseLock({ content: json(value) })).toThrow(message)
   })
 })
+
+describe('parseMetamodelManifest views', () => {
+  const base = { name: 'featuremodel', version: '1.0.0' }
+  const parse = (views: unknown) => parseMetamodelManifest({ content: JSON.stringify({ ...base, views }) })
+
+  it('reads the order, hidden views, default and labels of each grammar', () => {
+    const manifest = parse({ featuremodel: { order: ['viz:feature-diagram', 'viz:uvl', 'form'], hidden: ['ast'], default: 'viz:uvl', labels: { 'viz:uvl': 'UVL text' } } })
+    expect(manifest.views).toEqual({ featuremodel: { order: ['viz:feature-diagram', 'viz:uvl', 'form'], hidden: ['ast'], default: 'viz:uvl', labels: { 'viz:uvl': 'UVL text' } } })
+  })
+
+  it('has no views when the manifest says none', () => {
+    expect(parseMetamodelManifest({ content: JSON.stringify(base) }).views).toBeUndefined()
+  })
+
+  it('refuses what it cannot use, saying where', () => {
+    expect(() => parse([])).toThrow(/"views" must be an object/)
+    expect(() => parse({ 'not valid!': {} })).toThrow(/not a valid grammar name/)
+    expect(() => parse({ featuremodel: { order: ['ok', 3] } })).toThrow(/"views.featuremodel.order" must be a list of view ids/)
+    expect(() => parse({ featuremodel: { default: 'bad id' } })).toThrow(/default" must be a view id/)
+    expect(() => parse({ featuremodel: { labels: { text: '' } } })).toThrow(/needs a name of 1 to 60 characters/)
+  })
+})

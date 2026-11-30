@@ -1,6 +1,7 @@
 import { check, body, param } from 'express-validator';
 import { enabledHosts } from '../../model/git/index.js';
 import { isValidUsername } from '../../model/git/localAccounts.js';
+import { sanitizeViewPrefs } from '../../model/viewPrefs.js';
 import handleValidationErrors from './commonValidationHandler.js';
 
 // the host of a route (`/login/:host`) is one of those that are on
@@ -115,6 +116,17 @@ export const linkNativeValidator = [
     body('code').isString().withMessage('error_messages.code_validation').notEmpty().withMessage('error_messages.code_validation'),
     body('redirect_uri').isString().withMessage('error_messages.redirect_uri_validation')
         .custom(isAllowedNativeRedirectUri).withMessage('error_messages.redirect_uri_validation'),
+    handleValidationErrors
+];
+
+// the whole body is the preferences: it is cleaned here, and what the controller gets is what may be kept
+export const viewPrefsValidator = [
+    body().custom((value, { req }) => {
+        const result = sanitizeViewPrefs(value);
+        if (!result.ok) throw new Error(result.error);
+        req.body = result.value;
+        return true;
+    }).withMessage('error_messages.view_prefs'),
     handleValidationErrors
 ];
 

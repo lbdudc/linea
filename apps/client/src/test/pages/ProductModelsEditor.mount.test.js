@@ -77,9 +77,9 @@ describe('ProductModelsEditor', () => {
     expect(wrapper.find('.stub-workbench').attributes('data-metamodel')).toBe('datamodel')
   })
 
-  it('follows the metamodel it is given, and says what that one also needs', async () => {
+  it('follows the metamodel it is given, and does not list what that one also needs', async () => {
     const wrapper = await mountEditor()
-    expect(wrapper.text()).toContain(`${T.modules.also_needs} basic`)
+    expect(wrapper.text()).not.toContain(T.modules.also_needs)
     await wrapper.setProps({ metamodel: 'basic' })
     expect(wrapper.find('.pme__file').text()).toBe('.linea/models/basic.basic')
     expect(wrapper.text()).not.toContain(T.modules.also_needs)
@@ -199,8 +199,12 @@ describe('ProductModelsEditor', () => {
     expect(Object.keys(last.states)).toEqual(['basic', 'datamodel'])
   })
 
-  it('shows what the modules offer for the model, read-only, when asked', async () => {
+  it('shows what the modules offer for the model, read-only, in whichever view, and the button hides it', async () => {
     const wrapper = await mountEditor()
+    expect(wrapper.find('.pme__offered').exists()).toBe(true)
+    await wrapper.find('[name=view-form]').trigger('click')
+    expect(wrapper.find('.pme__offered').exists()).toBe(true)
+    await wrapper.find('[name=show-offered]').trigger('click')
     expect(wrapper.find('.pme__offered').exists()).toBe(false)
     await wrapper.find('[name=show-offered]').trigger('click')
     expect(wrapper.find('.offer').text()).toContain('user-management')
@@ -208,6 +212,10 @@ describe('ProductModelsEditor', () => {
     expect(wrapper.text()).toContain(T.modules.read_only)
     await wrapper.setProps({ metamodel: 'basic' })
     expect(wrapper.find('[name=show-offered]').exists()).toBe(false)
+    // left open while changing to a model nothing is offered to: no empty column is left behind
+    expect(wrapper.find('.pme__offered').exists()).toBe(false)
+    await wrapper.setProps({ metamodel: 'datamodel' })
+    expect(wrapper.find('.pme__offered').exists()).toBe(true)
   })
 
   it('reports what went wrong when saving fails', async () => {

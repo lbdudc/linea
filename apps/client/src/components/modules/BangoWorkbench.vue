@@ -22,6 +22,12 @@ const props = defineProps({
   offered: { type: Array, default: () => [] },
   metamodel: { type: String, default: null },
   view: { type: String, default: 'text' },
+  // how the views of each metamodel are offered, by metamodel: { hidden, default, labels } (the metamodel's choice with the person's over it)
+  viewConfig: { type: Object, default: () => ({}) },
+  // the model is not edited from here: what edits is hidden in the diagrams
+  readOnly: { type: Boolean, default: false },
+  // take the whole height of the parent (a parent that has one: a flex column that fills its page) instead of the height of a screen
+  fill: { type: Boolean, default: false },
 })
 const emit = defineEmits(['states', 'ready', 'failed', 'layouts'])
 
@@ -107,7 +113,7 @@ const start = async () => {
     layoutStore = new rendererLibrary.MemoryLayoutStore()
     layoutStore.load(props.layouts ?? {})
     stopLayouts = layoutStore.subscribe(() => emit('layouts', layoutStore.toJSON()))
-    renderer = new rendererLibrary.ModelRenderer(bango, { visualizations, layouts: layoutStore })
+    renderer = new rendererLibrary.ModelRenderer(bango, { visualizations, layouts: layoutStore, readOnly: props.readOnly, ...rendererViews() })
     const first = props.metamodel ?? props.metamodels[0]?.name
     if (first) await renderer.mount(host.value, first, props.view)
     status.value = 'ready'
@@ -119,6 +125,16 @@ const start = async () => {
     emit('failed', failure.value)
   }
 }
+
+/**
+ * What bango is told of the person's choice of views: the one that opens first. Which tabs are shown, in what order and under what name is the
+ * page's tab bar (it lists every candidate, hidden ones too, to let the person bring them back), so bango is not asked to hide or rename.
+ */
+const rendererViews = () => ({
+  defaultViews: Object.fromEntries(Object.entries(props.viewConfig ?? {}).filter(([, c]) => c.default).map(([metamodel, c]) => [metamodel, c.default])),
+})
+watch(() => props.viewConfig, () => renderer?.configure?.(rendererViews()), { deep: true })
+watch(() => props.readOnly, (readOnly) => renderer?.setReadOnly?.(readOnly))
 
 watch(() => props.metamodel, async (name) => {
   // another level: the engine is given the models of that level, and what is above them offered
@@ -139,13 +155,16 @@ const texts = async () => Object.fromEntries((await bango.getInstances()).map((s
 /** Put a text in the engine as if it had been typed (after saving, or discarding what was changed). */
 const setText = (name, text) => bango.setText(name, text)
 
-/** The views a metamodel brings (not the built-in ones), to offer next to them. */
-const views = (name) => (renderer && (name ?? props.metamodel) ? renderer.views(name ?? props.metamodel).filter((v) => v.kind === 'visualization') : [])
+/** The views a metamodel can be shown in, as bango offers them: the built-in ones and the ones it brings (`kind: 'visualization'`). */
+const views = (name) => (renderer && (name ?? props.metamodel) ? renderer.views(name ?? props.metamodel) : [])
+
+/** Show a node of the diagram by its name (the open view, when it can): an analysis result, say. */
+const focus = (name) => renderer?.focus?.(name)
 
 /** Where the nodes of the diagrams are now, as plain data to save. */
 const currentLayouts = () => layoutStore?.toJSON() ?? props.layouts ?? {}
 
-defineExpose({ texts, setText, views, currentLayouts })
+defineExpose({ texts, setText, views, currentLayouts, focus })
 
 onMounted(start)
 onBeforeUnmount(() => {
@@ -159,7 +178,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="workbench">
+  <div class="workbench" :class="{ 'workbench--fill': fill }">
     <div v-if="status !== 'ready'" class="workbench__status" role="status">
       <template v-if="status === 'starting'"><i class="pi pi-spin pi-spinner" aria-hidden="true" /> {{ $t('modules.engine_starting') }}</template>
       <template v-else>
@@ -172,6 +191,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .workbench { position: relative; }
+.workbench--fill { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; }
+.workbench--fill .workbench__host { flex: 1; min-height: 0; height: auto; }
 /* bango's views fill their container: it needs a height of its own */
 .workbench__host { height: clamp(360px, calc(100vh - 360px), 1200px); border: 1px solid var(--p-content-border-color); border-radius: 8px; overflow: hidden; }
 .workbench__status { position: absolute; z-index: 1; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--p-text-muted-color); pointer-events: none; }

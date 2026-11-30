@@ -4,7 +4,7 @@ import { requireAuth, requireAdmin } from '../common/auth.js';
 import { Container } from 'typedi';
 import { audited } from '../../model/audit.js';
 import { rateLimitByIp } from '../common/rateLimit.js';
-import { tokenLoginValidator, deviceCodeValidator, linkNativeValidator, loginFromGitLabValidator, loginFromGitLabNativeValidator, hostParam, localLoginValidator, profileValidator, createLocalUserValidator, setPasswordValidator, setAdminValidator, setDisabledValidator, changeOwnPasswordValidator, deleteUserValidator } from '../validators/userValidators.js';
+import { tokenLoginValidator, deviceCodeValidator, linkNativeValidator, loginFromGitLabValidator, loginFromGitLabNativeValidator, hostParam, localLoginValidator, profileValidator, createLocalUserValidator, setPasswordValidator, setAdminValidator, setDisabledValidator, changeOwnPasswordValidator, deleteUserValidator, viewPrefsValidator } from '../validators/userValidators.js';
 
 const userRouter = express.Router();
 const userController = Container.get(UserController)
@@ -18,6 +18,8 @@ userRouter.post('/', requireAdmin, audited('user.create', { target: (req) => req
 // a person's own password and git token (before the routes of an administrator, which name the account in the path)
 userRouter.put('/me/password', requireAuth, changeOwnPasswordValidator, userController.changeOwnPassword);
 userRouter.post('/me/git-token', requireAuth, userController.regenerateGitToken);
+userRouter.get('/me/view-prefs', requireAuth, userController.getViewPrefs);
+userRouter.put('/me/view-prefs', requireAuth, viewPrefsValidator, userController.setViewPrefs);
 userRouter.get('/me/sessions', requireAuth, userController.listSessions);
 userRouter.delete('/me/sessions', requireAuth, audited('user.sessions-revoked'), userController.revokeSessions);
 userRouter.delete('/me/sessions/:id', requireAuth, userController.revokeSessions);

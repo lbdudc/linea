@@ -10,6 +10,8 @@ const { getStudio, saveFiles, loadBangoLibraries, startEngine } = vi.hoisted(() 
 // bango's libraries are static files and Monaco is a browser's: the component is given fakes
 vi.mock('components/modules/bangoLibraries', () => ({ loadBangoLibraries, startEngine }))
 vi.mock('src/services/packageService', () => ({ default: { getStudio, saveFiles } }))
+// the person's own choice of tabs: none
+vi.mock('src/services/userService', () => ({ default: { viewPrefs: vi.fn().mockResolvedValue({}), setViewPrefs: vi.fn().mockResolvedValue({}) } }))
 
 const PAYLOAD = {
   location: 'gitlab:registry/shapes',
@@ -39,6 +41,8 @@ class FakeStudio {
   async reset(files) { this.current = { ...files }; this.base = { ...files } }
   on(event, fn) { this.listeners[event] = fn }
   async mount(el) { this.mounted = el }
+  availableTabs() { return [{ id: 'grammar', label: 'Grammar', title: '' }, { id: 'tests', label: 'Tests', title: '' }] }
+  configure(choice) { this.choice = choice }
   dispose() { this.disposed = true }
   /** the user edits a file */
   edit(key, text) { this.current[key] = text; this.listeners.change?.({ key, files: this.files }) }

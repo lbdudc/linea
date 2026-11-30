@@ -336,6 +336,23 @@ export default class UserService {
     return user?.activeSessions?.[0] ?? null;
   }
 
+  /** How the person likes the views of the models offered (see model/viewPrefs.js). */
+  getViewPrefs = async ({ userId }) => {
+    const user = await this.userRepository.findById(userId);
+    if (!user) throw new UserNotFoundError();
+    return user.viewPrefs ?? {};
+  }
+
+  /** Replaces them with these (already cleaned by `sanitizeViewPrefs`). */
+  setViewPrefs = async ({ userId, prefs }) => {
+    const user = await this.userRepository.findById(userId);
+    if (!user) throw new UserNotFoundError();
+    user.viewPrefs = prefs;
+    user.markModified('viewPrefs');
+    await this.userRepository.save(user);
+    return user.viewPrefs;
+  }
+
   /** The sign-ins of a person: one per `sessionId`, the newest token's data, without the tokens. `current` marks the one asking. */
   listSessions = async ({ userId, token }) => {
     const user = await this.userRepository.findById(userId);

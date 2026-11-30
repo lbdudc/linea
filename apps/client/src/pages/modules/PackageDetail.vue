@@ -22,6 +22,7 @@ import ModulePage from 'components/modules/ModulePage.vue'
 import PackageUsage from 'components/modules/PackageUsage.vue'
 import { listPathOf } from 'components/modules/packageRoutes'
 import ManifestEditor from 'components/modules/ManifestEditor.vue'
+import ViewsCustomizer from 'components/modules/ViewsCustomizer.vue'
 import FileTree from 'components/modules/FileTree.vue'
 import { useT } from 'src/composables/useT'
 import { slotItems, localized } from 'src/plugins/registry'
@@ -336,6 +337,26 @@ onBeforeUnmount(() => {
           </TabList>
         </Tabs>
         <div v-if="tab === 'studio'" class="package__tabactions">
+          <template v-if="studio?.status === 'ready'">
+            <Button
+              outlined
+              size="small"
+              name="studio-expand"
+              icon="pi pi-window-maximize"
+              :label="$t('labels.models_expand')"
+              @click="studio.toggleExpanded()"
+            />
+            <ViewsCustomizer
+              v-if="studio.tabCandidates.length"
+              name="customize-studio-tabs"
+              :candidates="studio.tabCandidates"
+              :config="studio.tabConfig"
+              :modified="studio.customized"
+              :title="$t('modules.studio_customize')"
+              @change="studio.keepTabs"
+              @reset="studio.resetTabs"
+            />
+          </template>
           <Button text size="small" icon="pi pi-undo" :label="$t('modules.studio_discard')" :disabled="!studioDirty || studio?.saving" @click="studio?.discard()" />
           <Button size="small" icon="pi pi-save" :label="$t('labels.save')" :disabled="!studioDirty" :loading="studio?.saving" @click="studio?.save()" />
         </div>

@@ -21,6 +21,7 @@ export type {
   PackageFiles,
   PackageSource,
   MetamodelManifest,
+  MetamodelViewConfig,
   ModuleManifest,
   SplManifest,
   Lock,
