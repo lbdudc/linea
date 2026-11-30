@@ -523,10 +523,21 @@ export default class ModularService {
       })),
       // the same model as UVL: what the analysis and the history work on
       uvl: report.featureModel,
+      // who declares each feature (a module, or `spl`), and how many of the line's products choose each one: what the analysis colours its map by
+      owners: report.configuration?.plan?.featureOwners ?? {},
+      usage: await this.#usageOf(line),
       version: line.version,
       diagnostics: report.diagnostics.filter((d) => d.package === 'spl'),
       bundle: await timed('bundle', () => bundleOf(resolved)),
     };
+  };
+
+  /** How many products a line has, and how many of them choose each feature: `{ products, features: { name: count } }`. */
+  #usageOf = async (line) => {
+    const products = await this.productRepository.findByLineId(line._id);
+    const features = {};
+    for (const product of products) for (const name of new Set(product.spec?.features ?? [])) features[name] = (features[name] ?? 0) + 1;
+    return { products: products.length, features };
   };
 
   /** Where the SPL keeps its model of a metamodel of a level above 0 (`PackageNotFoundError` when it has no such metamodel). */

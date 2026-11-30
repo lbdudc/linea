@@ -162,6 +162,9 @@ export default {
       texts: {},
       saved: {},
       uvl: '',
+      // who declares each feature of the composed model, and how many of the line's products choose each one
+      owners: {},
+      usage: { products: 0, features: {} },
       bundle: null,
       problems: [],
       chosenViews: {},
@@ -233,6 +236,8 @@ export default {
         isFeatureModel: this.isFeatureModel,
         loading: this.modelLoading,
         requestSave: this.saveFeatureModel,
+        owners: this.owners,
+        usage: this.usage,
         // show a feature of the model (the diagram opens the way to it and selects it)
         reveal: (name) => this.revealFeature(name),
       };
@@ -367,6 +372,8 @@ export default {
         this.saved = { ...this.texts };
         this.current = 'featuremodel';
         this.uvl = response.uvl ?? '';
+        this.owners = response.owners ?? {};
+        this.usage = response.usage ?? { products: 0, features: {} };
       } catch (error) {
         const msg = error.response
           ? this.$t(error.response.data?.error || 'error_messages.load_model')

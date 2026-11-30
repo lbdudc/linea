@@ -44,6 +44,8 @@ interface PlatformConfig {
 export interface PlatformPlan {
   /** Merged UVL feature model. */
   readonly featureModel: string
+  /** Which package declares each feature of it: `{ feature: package location }` (`spl` for the SPL's own). */
+  readonly featureOwners: Readonly<Record<string, string>>
   readonly config: PlatformConfig
   readonly extraJs: string
   readonly transformation: string
@@ -333,6 +335,7 @@ export const planPlatform = async ({
 
   return {
     featureModel,
+    featureOwners: Object.fromEntries(featureOwner),
     config,
     extraJs: extra.join('\n\n'),
     transformation: transformation.join('\n\n'),
