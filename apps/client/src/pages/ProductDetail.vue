@@ -154,7 +154,7 @@
     <span>{{ loadError }}</span>
     <PrimeButton text size="small" :label="$t('labels.retry')" @click="getProductData" />
   </div>
-  <input ref="hiddenUploader" type="file" class="hidden-uploader" @change="onHiddenUploaderChange" />
+  <input ref="hiddenUploader" type="file" accept=".json,.zip,application/json,application/zip" class="hidden-uploader" @change="onHiddenUploaderChange" />
   <Tabs v-model:value="tab" class="tab-panels-fill">
     <TabPanels>
 
@@ -199,6 +199,17 @@
                 @click="runExport(`${row.key}:spec`, row.spec)"
               >
                 <template #icon><i class="pi pi-download" style="font-size: 13px" aria-hidden="true" /></template>
+              </PrimeButton>
+              <PrimeButton
+                v-if="row.models && modularOverview"
+                text size="small"
+                :label="$t('generation.export_models')"
+                :loading="exporting === `${row.key}:models`"
+                :disabled="Boolean(exporting) || row.specDisabled"
+                :name="`export-${row.key}-models`"
+                @click="runExport(`${row.key}:models`, row.models)"
+              >
+                <template #icon><i class="pi pi-file" style="font-size: 13px" aria-hidden="true" /></template>
               </PrimeButton>
               <PrimeButton
                 text size="small"
@@ -1324,13 +1335,13 @@ export default {
       if (savedIsNew) {
         rows.push({
           key: 'saved', label: this.$t('generation.export_saved'),
-          spec: () => this.exportSavedSpec(), zip: () => this.zipSaved(),
+          spec: () => this.exportSavedSpec(), zip: () => this.zipSaved(), models: () => this.zipModels(),
         });
       }
       if (last?.version && last.pending !== null && last.pending !== undefined) {
         rows.push({
           key: 'version', label: this.$t('generation.export_last'), version: last.version,
-          spec: () => this.exportVersionSpec(last.version), zip: () => this.zipVersion(last.version),
+          spec: () => this.exportVersionSpec(last.version), zip: () => this.zipVersion(last.version), models: () => this.zipModels(last.version),
           specDisabled: !last.restorable,
         });
       }
@@ -2072,6 +2083,7 @@ export default {
     onHiddenUploaderChange(evt) {
       const file = evt.target.files && evt.target.files[0];
       if (!file) return;
+      if (/\.zip$/i.test(file.name) || file.type.includes('zip')) return this.importModelsZip(file);
       reader.onload = (event) => {
         // what the editor holds now: an import that does not fit leaves it as it was, not half loaded
         const before = JSON.parse(JSON.stringify(store.getSpec()));
@@ -2137,6 +2149,27 @@ export default {
     async zipSaved() {
       const zip = await productService.generateZip({ id: this.id });
       downloadBlob(zip, `${this.productData.spec.basicData.name}-saved.zip`);
+    },
+    async zipModels(version) {
+      const zip = await productService.modelsZip({ id: this.id, version });
+      downloadBlob(zip, `${this.productData.spec.basicData.name}-${version ? `v${version}` : 'saved'}-models.zip`);
+    },
+    async importModelsZip(file) {
+      this.$refs.hiddenUploader.value = null;
+      if (this.dirtyModels.length) return this.notifyUnsaved();
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        const report = await productService.importModels({ id: this.id, zip: btoa(binary) });
+        this.modelImport = report;
+        this.showModelImport = true;
+        this.loadHealthData();
+        if (this.visitedTabs.models) this.reloadModels();
+        else this.loadModularOverview();
+      } catch (error) {
+        notify({ position: 'bottom-right', type: 'negative', message: this.$t(error.response?.data?.error || 'error_messages.error_importing_cli_spec') });
+      }
     },
     async zipVersion(version) {
       const zip = await productService.versionZip({ id: this.id, version });

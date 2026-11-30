@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import JSZip from 'jszip';
 import { Container } from 'typedi';
 import { timed } from '../../../rest/common/serverTiming.js';
 import domainEvents, { DOMAIN_EVENTS } from '../../events/domainEvents.js';
@@ -781,6 +782,62 @@ export default class ModularService {
     const features = metamodel === 'featureselection' && report.ok ? report.models?.features : undefined;
     const { models: _merged, configuration: _configuration, ...rest } = report;
     return features === undefined ? rest : { ...rest, features };
+  };
+
+  importProductModels = async ({ id, userId, archive }) => {
+    const { product, token, context, resolved } = await this.#productContext({ id, userId, accessLevel: ACCESS.DEVELOPER });
+    const zip = await JSZip.loadAsync(archive);
+    const entries = Object.values(zip.files).filter((entry) => !entry.dir && !entry.name.startsWith('__MACOSX/'));
+    const stored = await this.#storedModels({ token, host: hostOf(product), productProjectId: product.repo.id, fresh: true });
+    const { metamodels } = await checkProductOnce({ resolved, spl: context.files, models: stored, createEngine });
+    const byExtension = new Map(metamodels.map((info) => [info.extension, info]));
+    const given = {};
+    const skipped = [];
+    for (const entry of entries) {
+      const file = entry.name.split('/').pop();
+      const info = file.startsWith('.') ? undefined : byExtension.get(file.slice(file.lastIndexOf('.') + 1));
+      if (!info || file.lastIndexOf('.') <= 0) {
+        skipped.push(file);
+        continue;
+      }
+      given[info.name] = await entry.async('string');
+    }
+    const report = await checkProductOnce({ resolved, spl: context.files, models: { ...stored, ...given }, createEngine });
+    const extensionOf = new Map(metamodels.map((info) => [info.name, info.extension]));
+    const fileOf = (name) => `${MODELS_DIR}${name}.${extensionOf.get(name)}`;
+    const files = {};
+    const updated = [];
+    const untouched = [];
+    const invalid = [];
+    for (const [name, text] of Object.entries(given)) {
+      const errors = report.diagnostics.filter((d) => d.severity === 'error' && d.file === fileOf(name));
+      if (errors.length) invalid.push({ metamodel: name, count: errors.length, errors: errors.slice(0, 5).map((d) => d.message) });
+      else if (stored[name] === text) untouched.push(name);
+      else {
+        files[fileOf(name)] = text;
+        updated.push(name);
+      }
+    }
+    if (updated.length) {
+      await upsertFiles({ token, host: hostOf(product), id: product.repo.id, message: 'Import the models', files });
+      forgetStored(product.repo.id);
+    }
+    const written = Object.fromEntries(updated.map((name) => [name, given[name]]));
+    const after = await checkProductOnce({ resolved, spl: context.files, models: { ...stored, ...written }, createEngine });
+    const failing = after.diagnostics.filter((d) => d.severity === 'error');
+    const features = updated.includes('featureselection') && after.ok ? after.models?.features : undefined;
+    return {
+      updated, untouched, invalid, skipped, errors: [], transformed: false,
+      after: { ok: after.ok, errors: failing.length, diagnostics: failing.slice(0, 10) },
+      ...(features === undefined ? {} : { features }),
+    };
+  };
+
+  productModelFiles = async ({ token, host, productProjectId, models }) => {
+    const paths = (await getGitProvider({ host }).listFiles({ token, id: productProjectId, ref: 'main' })).filter((path) => path.startsWith(MODELS_DIR));
+    const extensions = Object.fromEntries(paths.map((path) => [basenameOf(path), path.slice(path.lastIndexOf('.') + 1)]));
+    const source = models ?? await this.#storedModels({ token, host, productProjectId, fresh: true });
+    return Object.fromEntries(Object.entries(source).map(([name, text]) => [`${name}.${extensions[name] ?? name}`, text]));
   };
 
   /**

@@ -29,3 +29,8 @@ export const checkProductModelsValidator = [
   check('models').optional().isObject().withMessage('error_messages.internal_error'),
   handleValidationErrors,
 ];
+
+export const importProductModelsValidator = [
+  check('zip').isBase64().matches(/^UEsDB/).withMessage('error_messages.error_importing_cli_spec'),
+  handleValidationErrors,
+];

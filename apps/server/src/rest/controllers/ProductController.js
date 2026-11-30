@@ -269,6 +269,19 @@ export default class ProductController {
     res.status(200).send(await this.modularService.saveProductLayouts({ id: req.params.id, layouts: req.body.layouts, userId: req.userId }));
   });
 
+  importModels = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const report = await this.modularService.importProductModels({ id, userId: req.userId, archive: Buffer.from(String(req.body.zip), 'base64') });
+    if (Array.isArray(report.features)) await this.productService.setFeatures({ id, userId: req.userId, features: report.features });
+    this.productService.forgetStatuses(id);
+    res.status(200).send(report);
+  });
+
+  downloadModels = asyncHandler(async (req, res) => {
+    const zip = await this.productService.modelsArchive({ id: req.params.id, version: req.query.version, userId: req.userId });
+    sendZip(req, res, zip);
+  });
+
   checkModels = asyncHandler(async (req, res) => {
     res.status(200).send(await this.modularService.checkProductModels({ id: req.params.id, models: req.body?.models, userId: req.userId }));
   });

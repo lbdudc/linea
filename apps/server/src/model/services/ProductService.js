@@ -842,6 +842,22 @@ export default class ProductService {
     });
   };
 
+  modelsArchive = async ({ id, userId, version }) => {
+    const { token, projectId, host } = await this.#versionContext({ id, userId });
+    let models;
+    if (version) {
+      if (!isVersion(version)) throw new NoDeployedSnapshotError();
+      const deployed = await this.productSpecService.readDeployed({ token, productProjectId: projectId, host }).catch(() => null);
+      const snapshot = await this.#snapshotOf({ token, projectId, version, deployed, host });
+      if (!snapshot?.models) throw new NoDeployedSnapshotError();
+      models = snapshot.models;
+    }
+    const files = await this.modularService.productModelFiles({ token, host, productProjectId: projectId, models });
+    const zip = new JSZip();
+    for (const [file, content] of Object.entries(files)) zip.file(file, content);
+    return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  };
+
   /**
    * What a person needs to look into a generation that went wrong, as one archive: its log (with how long each step took), the spec of
    * the product and the models it holds now. Read-only; nothing of it is kept.

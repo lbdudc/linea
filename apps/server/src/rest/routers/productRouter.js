@@ -13,7 +13,7 @@ import AccessController from '../controllers/AccessController.js';
 import { productAccessValidator, accessParamValidator } from '../validators/accessValidators.js';
 import AutomationController from '../controllers/AutomationController.js';
 import { hostQueryValidator, restoreValidator } from '../validators/lineValidators.js';
-import { saveProductSelectionValidator, saveProductModelValidator, saveProductLayoutsValidator, checkProductModelsValidator } from '../validators/productModelValidators.js';
+import { saveProductSelectionValidator, saveProductModelValidator, saveProductLayoutsValidator, checkProductModelsValidator, importProductModelsValidator } from '../validators/productModelValidators.js';
 
 const productRouter = express.Router();
 const productController = Container.get(ProductController);
@@ -47,6 +47,8 @@ productRouter.put('/:id/selection', requireAuth, saveProductSelectionValidator, 
 productRouter.put('/:id/layouts', requireAuth, saveProductLayoutsValidator, productController.saveLayouts);
 productRouter.post('/:id/models/check', requireAuth, checkProductModelsValidator, productController.checkModels);
 productRouter.post('/:id/models/sync', requireAuth, productController.syncModels);
+productRouter.post('/:id/models/import', requireAuth, importProductModelsValidator, productController.importModels);
+productRouter.get('/:id/models/archive', requireAuth, productController.downloadModels);
 productRouter.get('/:id/activity', requireAuth, productController.getProductActivity);
 productRouter.get('/:id/health', requireAuth, productController.getProductHealth);
 productRouter.get('/:id/pipeline', requireAuth, productController.getProductPipeline);

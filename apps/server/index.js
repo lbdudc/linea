@@ -166,7 +166,7 @@ app.use("/git", (req, res, next) => {
 app.use("/api/webhooks", gitWebhookRouter);
 const specJson = bodyParser.json({ limit: `${Number(process.env.LINEA_MAX_SPEC_MB) > 0 ? Number(process.env.LINEA_MAX_SPEC_MB) : 16}mb` });
 app.patch("/api/products/:id", specJson);
-app.post(["/api/lines/:id/derive-trial", "/api/lines/:id/trial-models/check"], specJson);
+app.post(["/api/lines/:id/derive-trial", "/api/lines/:id/trial-models/check", "/api/products/:id/models/import"], specJson);
 app.use("/api/plugins", (req, res, next) => (["POST", "PUT", "PATCH"].includes(req.method) ? specJson(req, res, next) : next()));
 app.post(["/api/lines/:id/repo/commits", "/api/products/:id/repo/commits", "/api/packages/:kind/:id/repo/commits", "/api/repos/:id/commits"], specJson);
 app.use(bodyParser.json({ limit: '512kb' }));

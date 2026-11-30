@@ -147,6 +147,14 @@ export default {
     return zipOf(() => api.get(`/products/${id}/versions/${version}/zip`, ZIP));
   },
 
+  async modelsZip({id, version}) {
+    return zipOf(() => api.get(`/products/${id}/models/archive`, { ...ZIP, ...(version ? { params: { version } } : {}) }));
+  },
+
+  async importModels({id, zip}) {
+    return (await api.post(`/products/${id}/models/import`, {zip})).data;
+  },
+
   // Saves what that version used as the current spec and models. Answers like updateSpec.
   async restoreVersion({id, version}) {
     return (await api.post(`/products/${id}/versions/${version}/restore`)).data;
