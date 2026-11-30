@@ -234,7 +234,7 @@ export default {
         loading: this.modelLoading,
         requestSave: this.saveFeatureModel,
         // show a feature of the model (the diagram opens the way to it and selects it)
-        reveal: (name) => this.$refs.workbench?.focus?.(name),
+        reveal: (name) => this.revealFeature(name),
       };
     },
     hasUnsavedChanges() {
@@ -261,6 +261,21 @@ export default {
     window.removeEventListener('keydown', this.onKeydown);
   },
   methods: {
+    // show a feature of the model: in the diagram (the editor goes there first when it is on another view), selected and in the middle
+    async revealFeature(name) {
+      const diagram = 'viz:feature-diagram';
+      if (!this.allViews.some((v) => v.id === diagram)) return;
+      if (this.shownView !== diagram) {
+        this.chosenViews = { ...this.chosenViews, [this.current]: diagram };
+        // the diagram is drawn when the view changes: it can be asked once it has
+        await this.$nextTick();
+        await new Promise((resolve) => setTimeout(resolve, 600));
+      }
+      const workbench = this.$refs.workbench;
+      // a name with spaces is written in quotes in the model
+      workbench?.focus?.(name);
+      workbench?.focus?.(`"${name}"`);
+    },
     toggleExpanded() {
       this.expanded = !this.expanded;
       // the editors measure their box when they are made: they are asked to measure it again in the new one
