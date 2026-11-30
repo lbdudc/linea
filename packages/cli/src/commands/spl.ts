@@ -1,4 +1,6 @@
 import path from 'node:path';
+import { flagString, parseFlags } from '../core/args.js';
+import { splDetail } from '../core/details/spl.js';
 import { readOrigin } from '../core/gitops.js';
 import { COMPOSED_MODEL_PATH, deleteLocalLine, listLocalProducts } from '../core/workspace.js';
 import { isModularLine } from '../core/workspace.js';
@@ -13,9 +15,12 @@ const show: Command = {
   name: 'spl show',
   summary: 'What an SPL is made of, its products, and whether LINEA has it',
   description: 'An SPL: what it is made of, its products, and whether LINEA has it (the one you are in, or name one of your workspace)',
-  usage: 'spl show [spl]',
-  run: async ({ args, session, data }) => {
-    const dir = resolveLineDir(session, args.find((a) => !a.startsWith('-')));
+  usage: 'spl show [spl] [--tab overview|products|modules|model]',
+  flags: ['--tab overview|products|modules|model (the tab the window opens on)'],
+  run: async ({ args, session, data, detail }) => {
+    const { positional, flags: given } = parseFlags(args, { value: { tab: undefined } });
+    const dir = resolveLineDir(session, positional[0]);
+    detail?.(splDetail(session, dir, flagString(given, 'tab')));
     const origin = readOrigin(dir);
     const products = listLocalProducts(dir);
     // (the feature model is UVL, composed from the SPL's own and its modules' when the SPL is checked)

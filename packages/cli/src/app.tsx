@@ -29,6 +29,11 @@ import { StatusBar } from './ui/StatusBar.js';
 import { Wizard, type WizardCandidate, type WizardMode } from './ui/Wizard.js';
 import { ButtonBar, type Btn } from './ui/ButtonBar.js';
 import { compositionGraph } from './commands/graph.js';
+import type { DetailView } from './core/detail.js';
+import { DetailDialog } from './ui/DetailDialog.js';
+import { localPackageDetail } from './core/details/package.js';
+import { productDetail } from './core/details/product.js';
+import { splDetail } from './core/details/spl.js';
 import { listLocalLines, listLocalPackages, listLocalProducts, readLocalModelAsUvl } from './core/workspace.js';
 import { featureNamesOf } from './core/selection.js';
 import { defaultDataDir } from './core/workdir.js';
@@ -216,6 +221,8 @@ export function App(props: { version: string }) {
     mode === 'product' ? listLocalProducts(findContext(session().cwd ?? process.cwd()).line?.dir ?? '').map((p) => p.name) : mode === 'spl' ? [...listLocalLines(workdirNow()).map((l) => l.name), ...remoteSplNames()] : listLocalPackages(workdirNow()).filter((p) => p.kind === mode).map((p) => p.name);
   // a result shown over the conversation, as a terminal window (`fm analyze`)
   const [dialog, setDialog] = createSignal<DialogView | null>(null);
+  // a thing with tabs over the conversation (a graph to pick a node from, a module, an SPL)
+  const [detail, setDetail] = createSignal<DetailView | null>(null);
   const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
   // the conversation keeps at least this much of the window
   const MAIN_MIN = 44;
@@ -318,6 +325,7 @@ export function App(props: { version: string }) {
     setStatus,
     print: (text, kind = 'output') => push({ kind, text }),
     dialog: (view) => setDialog(view),
+    detail: (view) => setDetail(view),
     wizard: (mode) => setWizard(mode),
     showFile: (file, line) => {
       const folder = findContext(path.dirname(file));
@@ -333,6 +341,37 @@ export function App(props: { version: string }) {
       process.exit(0);
     },
   });
+
+  /** `i` on the list: the page of what is under the cursor, with its tabs (what is not here asks the command that knows) */
+  const openDetail = (entry: SidebarEntry): void => {
+    const now = session();
+    try {
+      if (entry.dir && entry.where !== 'remote') {
+        if (entry.kind === 'SPL') {
+          setDetail(splDetail(now, entry.dir));
+          return;
+        }
+        if (entry.kind === 'product') {
+          const line = findContext(entry.dir).line;
+          if (line) {
+            setDetail(productDetail(now, line.dir, entry.name));
+            return;
+          }
+        } else {
+          const pkg = listLocalPackages(workdirNow()).find((p) => p.dir === entry.dir);
+          if (pkg) {
+            setDetail(localPackageDetail(workdirNow(), pkg));
+            return;
+          }
+        }
+      }
+    } catch (e) {
+      push({ kind: 'error', text: (e as Error).message.split('\n')[0] ?? 'failed' });
+      return;
+    }
+    const command = entry.kind === 'SPL' ? `spl show ${entry.name}` : entry.kind === 'product' ? `product show ${entry.name}` : `${entry.kind} show ${entry.remote ?? entry.name}`;
+    if (!busy()) void runInput(command);
+  };
 
   useKeyboard((e: KeyEvent) => {
     if (e.ctrl && e.name === 'l') return setHistory([]);
@@ -382,6 +421,7 @@ export function App(props: { version: string }) {
       list.push({ label: '↑ push', command: 'push', hint: 'check and send your changes as a merge request' });
       list.push({ label: '⟳ status', command: 'status', hint: 'where it stands against LINEA' });
     } else if (g.line) {
+      list.push({ label: '≡ show', command: 'spl show', hint: 'its page: products, modules, merge requests, issues, CI/CD' });
       list.push({ label: '◈ graph', command: 'spl graph', hint: 'what the SPL uses, drawn' });
       list.push({ label: '✓ check', command: 'check', hint: 'do the modules fit together?' });
       list.push({ label: '+ product', command: 'product new', hint: 'add a product (guided)' });
@@ -390,6 +430,7 @@ export function App(props: { version: string }) {
       list.push({ label: '↑ push', command: 'push', hint: 'check and send your changes as a merge request' });
       list.push({ label: '⟳ status', command: 'status', hint: 'where it stands against LINEA' });
     } else if (g.pkg) {
+      list.push({ label: '≡ show', command: `${g.pkg.kind} show ${g.pkg.name}`, hint: 'its page: summary, requirements, files, who uses it' });
       list.push({ label: '◈ graph', command: `${g.pkg.kind} graph ${g.pkg.name}`, hint: 'what it requires, drawn' });
       list.push({ label: '✓ check', command: 'check', hint: 'does it fit what it needs?' });
       list.push({ label: '✎ open', command: 'open', hint: 'open it in your editor' });
@@ -491,8 +532,9 @@ export function App(props: { version: string }) {
           actions={actions()}
           folded={folded()}
           onToggleFold={toggleFold}
-          focused={listFocus() && !dialog() && !searching() && !codeFocus()}
+          focused={listFocus() && !dialog() && !detail() && !searching() && !codeFocus()}
           onBlur={() => setListFocus(false)}
+          onDetail={openDetail}
         />
         <Divider dragging={resizing()?.side === 'left'} onGrab={(x) => setResizing({ side: 'left', startX: x, startWidth: leftWidth() })} />
       </Show>
@@ -512,7 +554,7 @@ export function App(props: { version: string }) {
               workdir={session().workdir ?? ''}
               signedIn={session().authed}
               historySearch={historyTick()}
-              focused={!searching() && !dialog() && !listFocus() && !wizard() && !codeFocus()}
+              focused={!searching() && !dialog() && !detail() && !listFocus() && !wizard() && !codeFocus()}
               {...(prefill() ? { prefill: prefill()! } : {})}
             />
           }
@@ -526,6 +568,22 @@ export function App(props: { version: string }) {
       </box>
       <Show when={dialog()}>
         <Dialog view={dialog()!} onClose={() => setDialog(null)} />
+      </Show>
+      <Show when={detail()} keyed>
+        {(view: DetailView) => (
+          <DetailDialog
+            view={view}
+            online={online(session())}
+            onClose={() => setDetail(null)}
+            onFile={(dir, rel) => {
+              setDetail(null);
+              ctx().showFile?.(path.join(dir, rel));
+              setListFocus(false);
+              setCodeFocus(true);
+            }}
+            onWeb={(url) => run(`browse ${url}`)}
+          />
+        )}
       </Show>
       <Show when={wizard()}>
         <Wizard
@@ -556,7 +614,7 @@ export function App(props: { version: string }) {
             setCodeOpen(false);
             setSearching(false);
           }}
-          focused={codeFocus() && !dialog() && !wizard()}
+          focused={codeFocus() && !dialog() && !detail() && !wizard()}
           onBlur={() => setCodeFocus(false)}
           searching={searching()}
           onSearching={setSearching}

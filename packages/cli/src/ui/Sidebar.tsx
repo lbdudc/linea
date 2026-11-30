@@ -140,6 +140,8 @@ export function Sidebar(props: {
   /** the keys are for the list: ↑ ↓ move, Enter selects, ← → or Space fold, Esc gives them back */
   focused: boolean;
   onBlur: () => void;
+  /** `i`: its page, with tabs */
+  onDetail?: (entry: SidebarEntry) => void;
 }) {
   const inner = () => props.width - 5;
   const mark = (name: string): string => (props.changes[name] ? ` ●${props.changes[name]}` : '');
@@ -180,6 +182,8 @@ export function Sidebar(props: {
       if (next) setCursor(keyOf(next));
     } else if (e.name === 'return' && here) {
       props.onSelect(here);
+    } else if (e.name === 'i' && here && props.onDetail) {
+      props.onDetail(here);
     } else if ((e.name === 'left' || e.name === 'right' || e.name === 'space') && here) {
       props.onToggleFold(groupOf(here));
     } else if (e.name === 'escape') {

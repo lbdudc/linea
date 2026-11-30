@@ -8,6 +8,7 @@ import { gitProviderOf, gitSettings, hostLabel, remotePackages } from '../core/g
 import { bumpPackageVersion, changeProductFeatures, nextVersion, readLocalProductSpec, splsUsing } from '../core/workspace.js';
 import { createLocalPackage, isModularLine, listLocalPackages, updateLocalLineLock, type LocalPackage } from '../core/workspace.js';
 import { displayPath, resolvePath } from '../core/workdir.js';
+import { localPackageDetail, remotePackageDetail } from '../core/details/package.js';
 import { commandNamed } from './lookup.js';
 import type { Command, CommandContext } from './types.js';
 import { requireLine, workdirOf } from './util.js';
@@ -58,15 +59,19 @@ function commandsFor(kind: PackageKind): Command[] {
   const show: Command = {
     name: `${noun} show`,
     summary: `One ${noun}: its versions, what it requires${kind === 'module' ? ', what it offers' : ''} and who uses it`,
-    usage: `${noun} show <name|location>`,
-    run: async ({ args, session, data }) => {
-      const target = args.find((a) => !a.startsWith('-')) ?? findContext(session.cwd ?? process.cwd()).package?.name;
+    usage: `${noun} show <name|location> [--tab summary|requires|files|usedby]`,
+    flags: ['--tab summary|requires|files|usedby (the tab the window opens on)'],
+    run: async ({ args, session, data, detail }) => {
+      const { positional: words, flags: given } = parseFlags(args, { value: { tab: undefined } });
+      const tab = flagString(given, 'tab');
+      const target = words[0] ?? findContext(session.cwd ?? process.cwd()).package?.name;
       if (!target) return `Usage: ${noun} show <name|location>`;
       if (LOCATION.test(target)) {
         const settings = gitSettings();
         const found = (await remotePackages({ settings, kind })).find((p) => p.location === target);
         if (!found) throw new Error(`No ${noun} at ${target} on the git host. See: ${noun} list --remote`);
         data?.(found);
+        detail?.(remotePackageDetail(found, tab));
         return describeRemote(found);
       }
       const pkg = listLocalPackages(workdirOf(session)).find((p) => p.kind === kind && p.name === target);
@@ -77,6 +82,7 @@ function commandsFor(kind: PackageKind): Command[] {
       const reqMetamodels = kind === 'module' ? ((requires as { metamodels?: Record<string, string> })?.metamodels ?? {}) : ((requires as Record<string, string>) ?? {});
       const origin = readOrigin(pkg.dir);
       const users = splsUsing({ workdir: workdirOf(session), pkg });
+      detail?.(localPackageDetail(workdirOf(session), pkg, tab));
       data?.({ ...pkg, requires, offers: manifest.offers, usedBy: users, origin });
       const list = (rec: Record<string, string>) => Object.entries(rec).map(([k, v]) => `${k} ${v}`).join(', ') || 'nothing';
       return [

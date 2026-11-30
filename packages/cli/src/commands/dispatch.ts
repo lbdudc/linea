@@ -7,7 +7,7 @@ import { closest } from '../core/suggest.js';
 import { contextLine, modeOf, needsServerText, online } from '../core/mode.js';
 import type { Command, CommandContext, Session } from './types.js';
 
-export type Hooks = Pick<CommandContext, 'updateSession' | 'setStatus' | 'print' | 'clear' | 'exit' | 'dialog' | 'showFile' | 'wizard'>;
+export type Hooks = Pick<CommandContext, 'updateSession' | 'setStatus' | 'print' | 'clear' | 'exit' | 'dialog' | 'detail' | 'showFile' | 'wizard'>;
 
 export interface Outcome {
   /** 0 ok · 1 it failed (or a check found problems) · 2 it was used wrong */

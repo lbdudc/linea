@@ -14,6 +14,7 @@ export const KEYS_HELP = [
   '  Ctrl+L     clear the screen',
   '  Ctrl+B     hide or show the list of SPLs, modules and metamodels (click one to select it; drag its edge to resize)',
   '  Ctrl+E     use the keys on the list: ↑ ↓ move, Enter selects, ← → or Space fold a group, Esc comes back',
+  '             on the list, i opens the page of what is under the cursor: tabs (Tab, ← →) for its parts, Enter opens a line, o its page in a browser',
   '  Ctrl+O     hide or show the code panel (the files of what you picked)',
   '  Ctrl+T     keys on the code panel: ↑↓ ← → Enter in the tree, PgUp/PgDn scroll, w wraps lines, d diff, Esc leaves',
   '  Ctrl+F     search the files of the code panel (names, and the text of what is here) · Esc leaves it',

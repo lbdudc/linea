@@ -181,13 +181,28 @@ function layersOf(graph: DepGraph): Map<string, number> {
 interface Cell {
   ch: string;
   tone: DialogTone;
+  sel?: boolean;
+}
+
+/** Where a node is in the drawing: the line, the column and the size, in characters. */
+export interface NodeHit {
+  id: string;
+  line: number;
+  col: number;
+  width: number;
+  height: number;
+}
+
+export interface Laid {
+  lines: DialogSpan[][];
+  hits: NodeHit[];
 }
 
 // which sides of a cell a line leaves by: up 1, down 2, left 4, right 8
 const GLYPH: Record<number, string> = { 1: '│', 2: '│', 3: '│', 4: '─', 8: '─', 12: '─', 5: '┘', 9: '└', 6: '┐', 10: '┌', 7: '┤', 11: '├', 13: '┴', 14: '┬', 15: '┼' };
 
 /** The graph as lines of coloured spans: layers of boxes joined by lines. Undefined when it is wider than `width`. */
-function drawLayers(graph: DepGraph, width: number): DialogSpan[][] | undefined {
+function drawLayers(graph: DepGraph, width: number, selected?: string): Laid | undefined {
   const rank = layersOf(graph);
   const layers: GraphNode[][] = [];
   for (const n of graph.nodes) {
@@ -218,9 +233,10 @@ function drawLayers(graph: DepGraph, width: number): DialogSpan[][] | undefined 
   });
   // the SPL sits level with the middle of what it feeds, when that is possible
   const grid: Cell[][] = Array.from({ length: height }, () => Array.from({ length: total }, () => ({ ch: ' ', tone: 'plain' as DialogTone })));
-  const put = (r: number, c: number, ch: string, tone: DialogTone): void => {
-    if (grid[r]?.[c]) grid[r]![c] = { ch, tone };
+  const put = (r: number, c: number, ch: string, tone: DialogTone, sel = false): void => {
+    if (grid[r]?.[c]) grid[r]![c] = { ch, tone, ...(sel ? { sel } : {}) };
   };
+  const hits: NodeHit[] = [];
 
   for (const n of graph.nodes) {
     const i = rank.get(n.id) ?? 0;
@@ -236,7 +252,9 @@ function drawLayers(graph: DepGraph, width: number): DialogSpan[][] | undefined 
     for (let c = 1; c < w - 1; c++) (put(y, x0 + c, '─', tone), put(y + 2, x0 + c, '─', tone));
     put(y + 1, x0, '│', tone);
     put(y + 1, x0 + w - 1, '│', tone);
-    [...text].forEach((ch, c) => put(y + 1, x0 + 1 + c, ch, tone));
+    // what is selected is drawn on the colour of its tone (the text, not the frame)
+    [...text].forEach((ch, c) => put(y + 1, x0 + 1 + c, ch, tone, n.id === selected));
+    hits.push({ id: n.id, line: y, col: x0, width: w, height: 3 });
   }
 
   // the lines: out of the right side of the source, along a channel of the gap of its own, into the left side of the target
@@ -284,31 +302,35 @@ function drawLayers(graph: DepGraph, width: number): DialogSpan[][] | undefined 
     const spans: DialogSpan[] = [];
     for (const cell of row) {
       const last = spans[spans.length - 1];
-      if (last && last.tone === cell.tone) last.text += cell.ch;
-      else spans.push({ text: cell.ch, tone: cell.tone });
+      if (last && last.tone === cell.tone && !!last.inverse === !!cell.sel) last.text += cell.ch;
+      else spans.push({ text: cell.ch, tone: cell.tone, ...(cell.sel ? { inverse: true } : {}) });
     }
     const end = spans[spans.length - 1];
     if (end && end.tone === 'plain') end.text = end.text.trimEnd();
     return spans.filter((s) => s.text !== '');
   });
-  return [...rows, ...(back.length ? [[], ...back.map((b) => [{ text: `  ✗ ${b.text}`, tone: b.tone }])] : [])];
+  return { lines: [...rows, ...(back.length ? [[], ...back.map((b) => [{ text: `  ✗ ${b.text}`, tone: b.tone }])] : [])], hits };
 }
 
 /** The graph as an indented tree: what the SPL needs, and what that needs; a package seen before is only named again. */
-function drawTree(graph: DepGraph): DialogSpan[][] {
+function drawTree(graph: DepGraph, selected?: string): Laid {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const out = new Map<string, string[]>();
   for (const e of graph.edges) if (!e.redundant || e.source === SPL_ID) out.set(e.source, [...(out.get(e.source) ?? []), e.target]);
   const seen = new Set<string>();
   const lines: DialogSpan[][] = [];
+  const hits: NodeHit[] = [];
   const walk = (id: string, prefix: string, last: boolean, root: boolean): void => {
     const n = byId.get(id)!;
     const again = seen.has(id);
     seen.add(id);
     const edge = graph.edges.find((e) => e.target === id && e.cycle);
+    const branch = root ? '' : `${prefix}${last ? '└─ ' : '├─ '}`;
+    // a package named again is not a second place to stand on
+    if (!again) hits.push({ id, line: lines.length, col: branch.length, width: labelOf(n).length + 2, height: 1 });
     lines.push([
-      { text: root ? '' : `${prefix}${last ? '└─ ' : '├─ '}`, tone: 'dim' },
-      { text: `${MARK[n.status]} ${labelOf(n)}`, tone: TONE[n.status] },
+      { text: branch, tone: 'dim' },
+      { text: `${MARK[n.status]} ${labelOf(n)}`, tone: TONE[n.status], ...(!again && id === selected ? { inverse: true } : {}) },
       ...(again ? [{ text: '  ↩ above', tone: 'dim' as DialogTone }] : []),
       ...(edge ? [{ text: '  ✗ circular', tone: 'err' as DialogTone }] : []),
     ]);
@@ -317,7 +339,7 @@ function drawTree(graph: DepGraph): DialogSpan[][] {
     kids.forEach((k, i) => walk(k, root ? '' : `${prefix}${last ? '   ' : '│  '}`, i === kids.length - 1, false));
   };
   walk(SPL_ID, '', true, true);
-  return lines;
+  return { lines, hits };
 }
 
 export interface Drawn {
@@ -325,14 +347,57 @@ export interface Drawn {
   legend: DialogSpan[];
   /** how it was drawn */
   style: 'layers' | 'tree';
+  /** where each node is, to select one */
+  hits: NodeHit[];
 }
 
 /** The graph, drawn to fit `width` columns (layers when they fit, the tree when not). `tree` forces the tree. */
-export function drawGraph(graph: DepGraph, width = 100, opts: { tree?: boolean } = {}): Drawn {
-  if (!graph.nodes.length) return { lines: [[{ text: 'Nothing to draw yet: no modules chosen.', tone: 'dim' }]], legend: LEGEND, style: 'tree' };
-  const layered = opts.tree ? undefined : drawLayers(graph, width);
-  return layered ? { lines: layered, legend: LEGEND, style: 'layers' } : { lines: drawTree(graph), legend: LEGEND, style: 'tree' };
+export function drawGraph(graph: DepGraph, width = 100, opts: { tree?: boolean; selected?: string } = {}): Drawn {
+  if (!graph.nodes.length) return { lines: [[{ text: 'Nothing to draw yet: no modules chosen.', tone: 'dim' }]], legend: LEGEND, style: 'tree', hits: [] };
+  const layered = opts.tree ? undefined : drawLayers(graph, width, opts.selected);
+  if (layered) return { ...layered, legend: LEGEND, style: 'layers' };
+  return { ...drawTree(graph, opts.selected), legend: LEGEND, style: 'tree' };
 }
+
+export type Direction = 'up' | 'down' | 'left' | 'right';
+
+/**
+ * The node an arrow key goes to from `from`. In boxes: right and left are the next and the previous layer (the nearest in height),
+ * up and down the neighbours in the same layer. In the tree: up and down are the lines, left the parent (the nearest line above that
+ * is less indented), right the first child (the next line, when it is more indented).
+ */
+export function neighbour(hits: readonly NodeHit[], from: string, dir: Direction, style: 'layers' | 'tree'): string {
+  const here = hits.find((h) => h.id === from);
+  if (!here) return hits[0]?.id ?? from;
+  if (style === 'tree') {
+    const i = hits.indexOf(here);
+    if (dir === 'up') return hits[Math.max(0, i - 1)]!.id;
+    if (dir === 'down') return hits[Math.min(hits.length - 1, i + 1)]!.id;
+    if (dir === 'left') {
+      for (let k = i - 1; k >= 0; k--) if (hits[k]!.col < here.col) return hits[k]!.id;
+      return from;
+    }
+    const next = hits[i + 1];
+    return next && next.col > here.col ? next.id : from;
+  }
+  const pick = (candidates: NodeHit[], by: (h: NodeHit) => number): string => (candidates.length ? candidates.reduce((a, b) => (by(b) < by(a) ? b : a)).id : from);
+  if (dir === 'right') {
+    const next = hits.filter((h) => h.col > here.col);
+    const col = Math.min(...next.map((h) => h.col));
+    return pick(next.filter((h) => h.col === col), (h) => Math.abs(h.line - here.line));
+  }
+  if (dir === 'left') {
+    const before = hits.filter((h) => h.col < here.col);
+    const col = Math.max(...before.map((h) => h.col));
+    return pick(before.filter((h) => h.col === col), (h) => Math.abs(h.line - here.line));
+  }
+  const same = hits.filter((h) => h.col === here.col);
+  return dir === 'down' ? pick(same.filter((h) => h.line > here.line), (h) => h.line) : pick(same.filter((h) => h.line < here.line), (h) => -h.line);
+}
+
+/** The node under a character of the drawing (a click), if any. */
+export const hitAt = (hits: readonly NodeHit[], line: number, col: number): string | undefined =>
+  hits.find((h) => line >= h.line && line < h.line + h.height && col >= h.col && col < h.col + h.width)?.id;
 
 export const plainText = (lines: readonly DialogSpan[][]): string => lines.map((l) => l.map((s) => s.text).join('')).join('\n');
 

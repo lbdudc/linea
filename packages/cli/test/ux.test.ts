@@ -7,7 +7,7 @@ import { runShell } from '../src/shell.js';
 import { closest, distance } from '../src/core/suggest.js';
 import { parseFlagSpec } from '../src/core/flags.js';
 import { appendHistory, loadHistory } from '../src/core/history.js';
-import { buildDepGraph, drawGraph, graphData, plainText } from '../src/core/depgraph.js';
+import { buildDepGraph, drawGraph, graphData, hitAt, neighbour, plainText, SPL_ID } from '../src/core/depgraph.js';
 import { filetypeOf, highlightLines, kindOfGroup, stopHighlighting } from '../src/ui/highlight.js';
 import { langium, uvl, yaml, generic } from '../src/ui/highlighters/simple.js';
 import { helpText, nounHelp } from '../src/commands/help.js';
@@ -167,6 +167,33 @@ describe('the dependency graph', () => {
     // maps → datamodel is said by maps → users → datamodel
     expect(g.edges.find((e) => e.source === 'm' && e.target === 'd')?.redundant).toBe(true);
     expect(graphData(g).edges.some((e) => e.source === 'm' && e.target === 'd')).toBe(false);
+  });
+
+  it('says where each node is, moves between them with the arrows, and finds the one under a click', () => {
+    const g = buildDepGraph({ splName: 'gis', packages, chosen: { a: '*', m: '*' } });
+    const boxes = drawGraph(g, 120, { selected: 'u' });
+    expect(boxes.hits.map((h) => h.id).sort()).toEqual(['__spl__', 'a', 'd', 'm', 'u'].sort());
+    // only the selected node is drawn on its colour
+    const inverse = boxes.lines.flat().filter((s) => s.inverse);
+    expect(inverse.map((s) => s.text.trim())).toEqual(['◆ users v1.0.0']);
+    // right is the next layer, down the next box of the same layer, left goes back
+    expect(neighbour(boxes.hits, SPL_ID, 'right', 'layers')).toMatch(/^[am]$/);
+    expect(neighbour(boxes.hits, 'a', 'down', 'layers')).toBe('m');
+    expect(neighbour(boxes.hits, 'm', 'up', 'layers')).toBe('a');
+    expect(neighbour(boxes.hits, 'u', 'left', 'layers')).toMatch(/^[am]$/);
+    expect(neighbour(boxes.hits, 'u', 'right', 'layers')).toBe('d');
+    expect(neighbour(boxes.hits, 'd', 'right', 'layers')).toBe('d');
+    const at = boxes.hits.find((h) => h.id === 'u')!;
+    expect(hitAt(boxes.hits, at.line + 1, at.col + 2)).toBe('u');
+    expect(hitAt(boxes.hits, at.line + 1, at.col + at.width)).not.toBe('u');
+
+    // the tree: a line each, a package named again is not a second place
+    const tree = drawGraph(g, 30, { selected: 'm' });
+    expect(tree.style).toBe('tree');
+    expect(tree.hits.filter((h) => h.id === 'u')).toHaveLength(1);
+    expect(neighbour(tree.hits, SPL_ID, 'down', 'tree')).toBe('a');
+    expect(neighbour(tree.hits, 'u', 'left', 'tree')).toBe('a');
+    expect(neighbour(tree.hits, 'a', 'right', 'tree')).toBe('u');
   });
 
   it('draws layers of boxes when they fit, a tree when they do not, and names a cycle', () => {

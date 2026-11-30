@@ -1,3 +1,5 @@
+import type { DetailView } from '../core/detail.js';
+
 export interface Session {
   baseUrl: string;
   authed: boolean;
@@ -42,6 +44,8 @@ export interface DialogSpan {
   text: string;
   tone?: DialogTone;
   bold?: boolean;
+  /** drawn on the colour of the tone: what is selected */
+  inverse?: boolean;
 }
 
 /** One thing a command did, as it goes: running, then done (with its detail) or failed. */
@@ -78,6 +82,8 @@ export interface CommandContext {
   print: (text: string, kind?: 'output' | 'info' | 'error') => void;
   /** the window only: show (or, with null, close) a panel over the conversation; one-shot commands have none and only print */
   dialog?: (view: DialogView | null) => void;
+  /** the window only: a thing with tabs (an SPL, a module, a graph to pick a node from); null closes it */
+  detail?: (view: DetailView | null) => void;
   /** the window only: the guided way to make an SPL, a module or a metamodel (`spl new` with no name) */
   wizard?: (mode: 'spl' | 'module' | 'metamodel' | 'product') => void;
   /** the window only: show a file in the code panel, at a line */

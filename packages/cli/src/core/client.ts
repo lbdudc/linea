@@ -177,5 +177,6 @@ export const splalm = {
   get: (p: string) => apiRequest('GET', p),
   post: (p: string, b?: unknown) => apiRequest('POST', p, b),
   put: (p: string, b?: unknown) => apiRequest('PUT', p, b),
+  patch: (p: string, b?: unknown) => apiRequest('PATCH', p, b),
   del: (p: string) => apiRequest('DELETE', p),
 };

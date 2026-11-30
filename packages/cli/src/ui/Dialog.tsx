@@ -4,8 +4,8 @@ import { TextAttributes, type KeyEvent, type ScrollBoxRenderable } from '@opentu
 import type { DialogRow, DialogSpan, DialogTone, DialogView } from '../commands/types.js';
 import { theme } from './theme.js';
 
-const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-const LABEL_WIDTH = 22;
+export const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+export const LABEL_WIDTH = 22;
 const BAR = 16;
 
 /** The tones of a result are the theme's, so the panel is of the window it is in. */
@@ -43,12 +43,12 @@ export const barOf = (ratio: number, width = BAR): string => {
   return '█'.repeat(filled) + '░'.repeat(width - filled);
 };
 
-function Spans(props: { spans: DialogSpan[] }) {
+export function Spans(props: { spans: DialogSpan[] }) {
   return (
     <box flexDirection="row" flexShrink={0}>
       <For each={props.spans}>
         {(s) => (
-          <text fg={toneColor(s.tone)} attributes={s.bold ? TextAttributes.BOLD : 0}>
+          <text fg={s.inverse ? theme.quoteBg : toneColor(s.tone)} bg={s.inverse ? toneColor(s.tone) : undefined} attributes={s.bold || s.inverse ? TextAttributes.BOLD : 0}>
             {s.text}
           </text>
         )}
@@ -60,7 +60,7 @@ function Spans(props: { spans: DialogSpan[] }) {
   );
 }
 
-function Row(props: { row: DialogRow; bodyWidth: number; ruleWidth: number }) {
+export function Row(props: { row: DialogRow; bodyWidth: number; ruleWidth: number }) {
   const row = () => props.row;
   return (
     <Show

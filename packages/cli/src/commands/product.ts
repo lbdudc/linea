@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { flagString, parseFlags } from '../core/args.js';
 import { splalm } from '../core/client.js';
+import { productDetail } from '../core/details/product.js';
 import { changedCount, readOrigin, repoState } from '../core/gitops.js';
 import { isModularLine, seedLocalProductModels } from '../core/workspace.js';
 import {
@@ -61,11 +62,14 @@ const show: Command = {
   where: 'both',
   summary: 'One product: features, models, and its merge requests on LINEA',
   description: 'One product: its features, languages, version, models, and what LINEA says of its merge requests',
-  usage: 'product show [product]',
+  usage: 'product show [product] [--tab overview|models]',
+  flags: ['--tab overview|models (the tab the window opens on)'],
   arg: 'product',
-  run: async ({ session, args }) => {
+  run: async ({ session, args, detail }) => {
     const lineDir = requireLine(session);
-    const name = resolveProductName(lineDir, args.find((a) => !a.startsWith('-')));
+    const { positional, flags: given } = parseFlags(args, { value: { tab: undefined } });
+    const name = resolveProductName(lineDir, positional[0]);
+    detail?.(productDetail(session, lineDir, name, flagString(given, 'tab')));
     const dir = localProductDir(lineDir, name);
     const origin = readOrigin(dir);
     if (!fs.existsSync(path.join(dir, '.linea', 'spec.json'))) {
