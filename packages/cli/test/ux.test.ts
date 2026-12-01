@@ -264,6 +264,26 @@ describe('highlighting', () => {
     }
   });
 
+  it('starts tree-sitter again after a start that failed (a renderer that goes destroys the client while it starts)', async () => {
+    const core = await import('@opentui/core');
+    await stopHighlighting();
+    await core.destroyTreeSitterClient();
+    const doomed = core.getTreeSitterClient();
+    const start = doomed.initialize.bind(doomed);
+    doomed.initialize = () => {
+      const starting = start();
+      void core.destroyTreeSitterClient();
+      return starting;
+    };
+    const kinds = async (): Promise<string[]> => (await highlightLines('{"a": 1}', 'a.json'))[0]!.map((p) => p.kind);
+    try {
+      expect(await kinds()).not.toContain('property');
+      expect(await kinds()).toContain('property');
+    } finally {
+      await stopHighlighting();
+    }
+  });
+
   it('view prints a file with its line numbers when asked, and a range of it; the window opens it in the panel', async () => {
     const ws = seededWorkspace(path.join(tmp, 'ws'));
     fs.writeFileSync(path.join(ws, 'a.json'), '{\n  "a": 1,\n  "b": 2\n}\n');

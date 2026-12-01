@@ -77,7 +77,7 @@ let client: Promise<Client | undefined> | undefined;
 
 const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T> => Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
 
-/** Starts tree-sitter the first time it is needed (loading it takes a moment); `undefined` when it cannot start. */
+/** Starts tree-sitter the first time it is needed (loading it takes a moment); `undefined` when it cannot start, and the next call tries again. */
 function treeSitter(): Promise<Client | undefined> {
   client ??= (async () => {
     try {
@@ -96,6 +96,8 @@ function treeSitter(): Promise<Client | undefined> {
       await withTimeout(c.initialize(), 10_000);
       return c as unknown as Client;
     } catch {
+      // not kept: a start can fail for the moment (the last renderer to go destroys the client, even while it starts)
+      client = undefined;
       return undefined;
     }
   })();
