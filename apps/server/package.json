@@ -22,7 +22,7 @@
   "author": "",
   "license": "Apache-2.0",
   "dependencies": {
-    "@lbdudc/bango": "^0.3.0",
+    "@lbdudc/bango": "^0.2.0",
     "@lbdudc/linea-core": "^0.1.2",
     "@lbdudc/linea-git": "^0.1.1",
     "antlr4": "^4.13.1-patch-1",

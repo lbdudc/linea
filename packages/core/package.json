@@ -59,7 +59,7 @@
     "spl-js-engine": "git+https://github.com/lbdudc/spl-js-engine.git#3b64b69b74495e3993fb08bee7daa9cf166d49fb"
   },
   "devDependencies": {
-    "@lbdudc/bango": "^0.3.0",
+    "@lbdudc/bango": "^0.2.0",
     "@eslint/js": "^9.17.0",
     "@types/node": "^20.17.0",
     "@types/semver": "^7.8.0",

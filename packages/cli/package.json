@@ -19,7 +19,7 @@
     "bun": ">=1.1"
   },
   "dependencies": {
-    "@lbdudc/bango": "^0.3.0",
+    "@lbdudc/bango": "^0.2.0",
     "@lbdudc/linea-core": "^0.1.2",
     "@lbdudc/linea-git": "^0.1.1",
     "@opentui/core": "^0.4.5",
