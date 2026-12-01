@@ -21,7 +21,7 @@
     "@lbdudc/linea-git": "^0.1.1",
     "comlink": "^4.4.2",
     "langium": "^4.4.0",
-    "@lbdudc/bango": "^0.2.0"
+    "@lbdudc/bango": "^0.3.0"
   },
   "repository": {
     "type": "git",
