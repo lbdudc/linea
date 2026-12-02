@@ -8,6 +8,7 @@ import LineService from '../model/services/LineService.js';
 import ProductService from '../model/services/ProductService.js';
 import ModularService from '../model/services/modules/ModularService.js';
 import MigrationService from '../model/services/MigrationService.js';
+import { ModelChangedError } from '../model/errors/errors.js';
 import { setup, clear, teardown } from './setup.js';
 import { setupGitlabDouble, resetGitlabDouble, teardownGitlabDouble } from './support/withGitlabDouble.js';
 
@@ -91,6 +92,12 @@ test('saving the feature model: checked first, committed, and the version is rai
     .rejects.toBeInstanceOf(ModuleCheckError);
   expect((await Line.findById(line._id)).version).toBe(afterFirst);
   expect((await lineService.getFeatureModel({ id: line._id, userId: user._id })).text).toBe(MODEL);
+
+  // a save from a text that is no longer the stored one (someone saved the model meanwhile) is refused, and leaves theirs as it is
+  await expect(modularService.saveLineFeatureModel({ id: line._id, userId: user._id, content: `// mine\n${MODEL}`, base: 'featuremodel NotWhatIsStored feature NotWhatIsStored' })).rejects.toBeInstanceOf(ModelChangedError);
+  expect((await Line.findById(line._id)).version).toBe(afterFirst);
+  // from the stored text (or with no base, as the CLI and the agents save) it goes through
+  await modularService.saveLineFeatureModel({ id: line._id, userId: user._id, content: MODEL, base: MODEL });
 
   // a change of layout does not change what the model says
   const same = await modularService.saveLineFeatureModel({ id: line._id, userId: user._id, content: `// the shop\n${MODEL}` });

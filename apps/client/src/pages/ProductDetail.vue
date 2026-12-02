@@ -336,7 +336,7 @@
             </span>
           </div>
           <Tag v-if="productData.myLevel" :value="`${$t('access.yourRole')}: ${$t(`labels.role${productData.myLevel}`)}`" :severity="productData.myLevel >= 40 ? 'success' : 'secondary'" data-test="my-role" />
-          <Button icon="pi pi-key" size="small" text :label="$t('access.open')" name="open-access" data-test="open-access" @click="showAccess = true" />
+          <PrimeButton icon="pi pi-key" size="small" text :label="$t('access.open')" name="open-access" data-test="open-access" @click="showAccess = true" />
         </div>
         <AccessDialog v-if="showAccess" :id="String(productData._id ?? $route.params.id)" scope="product" :line-id="String(productData.lineId)" @close="showAccess = false" />
 

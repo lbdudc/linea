@@ -320,7 +320,7 @@ describe('LineModules', () => {
     await flushPromises()
     expect(saveButton(wrapper).attributes('disabled')).toBeUndefined()
     await saveAndConfirm(wrapper)
-    expect(packageService.saveLineModules).toHaveBeenCalledWith({ id: 'l1', modules: { 'gitlab:registry/user-management': '^1.0.0', 'gitlab:registry/core': '*' }, bump: 'minor' })
+    expect(packageService.saveLineModules).toHaveBeenCalledWith({ id: 'l1', modules: { 'gitlab:registry/user-management': '^1.0.0', 'gitlab:registry/core': '*' }, base: { modules: { 'gitlab:registry/user-management': '^1.0.0' } }, bump: 'minor' })
     vi.useRealTimers()
   })
 
@@ -360,6 +360,7 @@ describe('LineModules', () => {
     expect(packageService.saveLineModules).toHaveBeenCalledWith({
       id: 'l1',
       modules: { 'gitlab:registry/user-management': '^1.0.0', 'gitlab:registry/reports': '*' },
+      base: { modules: { 'gitlab:registry/user-management': '^1.0.0' } },
       bump: 'minor',
     })
   })
@@ -437,7 +438,7 @@ describe('LineModules', () => {
     expect(dialog.textContent).toContain('B is missing')
     document.body.querySelector('[name=confirm-pin]').click()
     await flushPromises()
-    expect(packageService.saveLineModules).toHaveBeenCalledWith({ id: 'l1', metamodels: { [location]: '^0.2.0' }, bump: 'minor' })
+    expect(packageService.saveLineModules).toHaveBeenCalledWith({ id: 'l1', metamodels: { [location]: '^0.2.0' }, base: { metamodels: { [location]: '^0.1.0' } }, bump: 'minor' })
   })
 })
 
@@ -594,7 +595,7 @@ describe('where a package is used', () => {
     expect(document.body.querySelector('[data-test=pin-impact]').textContent).toContain(T.labels.impact_safe)
     document.body.querySelector('[name=confirm-pin]').click()
     await flushPromises()
-    expect(packageService.saveLineModules).toHaveBeenCalledWith({ id: 'l1', modules: { [detail.location]: '^1.1.0' }, bump: 'minor' })
+    expect(packageService.saveLineModules).toHaveBeenCalledWith({ id: 'l1', modules: { [detail.location]: '^1.1.0' }, base: { modules: { [detail.location]: '^1.0.0' } }, bump: 'minor' })
   })
 
   it('says so, and asks for confirmation, when the impact on the products could not be checked', async () => {

@@ -132,7 +132,7 @@ onMounted(load)
         v-model:dialog="showSave"
         :line-id="id"
         :modules="proposed"
-        :save-modules="({ modules, bump }) => packageService.saveLineModules({ id, modules, bump })"
+        :save-modules="({ modules, bump }) => packageService.saveLineModules({ id, modules, base: { modules: saved }, bump })"
         model-path="spl.json"
         @saved="onSaved"
       />

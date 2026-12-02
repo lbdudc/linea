@@ -37,7 +37,7 @@ import UserRepository from '../../repositories/UserRepository.js';
 import LineRepository from '../../repositories/LineRepository.js';
 import ProductRepository from '../../repositories/ProductRepository.js';
 import PermissionChecker from '../PermissionChecker.js';
-import { assertLineAlive, isLineDeleted, LineModularReadOnlyError, LineNotFoundError, LineNotModularError, PackageNotFoundError, ProductNotFoundError, UserNotFoundError } from '../../errors/errors.js';
+import { assertLineAlive, isLineDeleted, LineModularReadOnlyError, LineNotFoundError, LineNotModularError, ModelChangedError, PackageNotFoundError, ProductNotFoundError, UserNotFoundError } from '../../errors/errors.js';
 import { ciKindOf, getGitProvider } from '../../git/index.js';
 import { activeHostOf, hostOf, tokenFor, tokensOf } from '../../git/hosts.js';
 import { createCachedPackageSource, createPackageSource, featureMetamodelLocation, overlayFiles, repositoryFiles, upsertFiles } from './hosts.js';
@@ -357,9 +357,15 @@ export default class ModularService {
    * Sets the modules a line uses directly: resolves them, checks that they fit together, and commits `spl.json` and the lockfile.
    * A set of modules with errors is refused (`ModuleCheckError`, 422, with every diagnostic).
    */
-  saveLineModules = async ({ id, userId, modules, metamodels, bump = 'minor' }) => {
+  saveLineModules = async ({ id, userId, modules, metamodels, base, bump = 'minor' }) => {
     const { line, token, context } = await this.#lineAndContext({ userId, lineId: id, accessLevel: ACCESS.MAINTAINER, fresh: true });
     if (!context) throw new LineNotModularError();
+    // `base`: the modules and metamodels the person read. When they are no longer the line's, someone changed them meanwhile, and this
+    // whole set (which is what is saved) would undo it
+    const sorted = (map) => JSON.stringify(Object.entries(map ?? {}).sort(([a], [b]) => a.localeCompare(b)));
+    for (const key of ['modules', 'metamodels']) {
+      if (base?.[key] !== undefined && sorted(base[key]) !== sorted(context.spl[key])) throw new ModelChangedError();
+    }
     if (modules !== undefined && context.spl.kind !== 'modular') throw new LineNotModularError('Only a line made of modules has modules to change.');
     if (metamodels !== undefined && context.spl.kind === 'plain') throw new LineNotModularError('A plain line has no metamodels to change.');
     const spl = parseSplManifest({ content: JSON.stringify({ ...context.spl, ...(modules === undefined ? {} : { modules }), ...(metamodels === undefined ? {} : { metamodels }) }) });
@@ -368,18 +374,20 @@ export default class ModularService {
     const report = await checkSpl({ resolved, spl: context.files ?? repositoryFiles({ token, id: line.repoId, ref: 'main', host: hostOf(line) }), createEngine });
     if (!report.ok) throw new ModuleCheckError(`The modules of "${line.name}" do not fit together`, report.diagnostics);
 
+    const nextVersion = incrementVersion({ version: line.version, index: BUMP_INDEX[bump] ?? 1 });
     await upsertFiles({
       token,
       host: hostOf(line),
       id: line.repoId,
       message: metamodels === undefined ? 'Update the modules of the SPL' : 'Update the packages of the SPL',
       files: {
-        [SPL_MANIFEST_PATH]: serializeSplManifest({ spl }),
+        // the manifest keeps the version the line reaches with this save, as the line does
+        [SPL_MANIFEST_PATH]: serializeSplManifest({ spl: { ...spl, version: nextVersion } }),
         [LOCK_PATH]: serializeLock({ lock: resolved.lock }),
       },
     });
     forgetLine(line.repoId);
-    line.version = incrementVersion({ version: line.version, index: BUMP_INDEX[bump] ?? 1 });
+    line.version = nextVersion;
     await this.lineRepository.save(line);
     domainEvents.emit(DOMAIN_EVENTS.LINE_MODEL_CHANGED, { lineId: String(line._id) });
     // the version this save reached is kept, with the modules and the model they compose
@@ -396,7 +404,7 @@ export default class ModularService {
         packages: packagesOf(summarizeResolved(resolved)),
       },
     });
-    return { modular: true, spl, packages: summarizeResolved(resolved), report };
+    return { modular: true, spl: { ...spl, version: nextVersion }, packages: summarizeResolved(resolved), report };
   };
 
   /**
@@ -454,6 +462,35 @@ export default class ModularService {
     const spl = parseSplManifest({ content: JSON.stringify({ ...context.spl, ...(modules === undefined ? {} : { modules }), ...(metamodels === undefined ? {} : { metamodels }) }) });
     const resolved = await resolveSpl({ spl, source: context.source, lock: context.lock });
     return (await checkSpl({ resolved, spl: context.files, createEngine })).featureModel;
+  };
+
+  /**
+   * What the models of the given products say when the line's modules are `modules` (and `metamodels`): one `{ ok, errors }` per product,
+   * in order. `modules` left out means the line's own, so the same call tells how the products stand today. Nothing is written.
+   */
+  checkProductsAgainstModules = async ({ id, userId, modules, metamodels, products }) => {
+    const { line, files, resolved } = await this.#trialSpl({ id, userId });
+    let spl = { files, resolved };
+    if (modules !== undefined || metamodels !== undefined) {
+      const { context } = await this.#lineAndContext({ userId, lineId: id, accessLevel: ACCESS.REPORTER });
+      const proposed = JSON.stringify({ ...context.spl, ...(modules === undefined ? {} : { modules }), ...(metamodels === undefined ? {} : { metamodels }) });
+      const trial = await this.#trialSpl({ id, userId, overrides: [{ path: SPL_MANIFEST_PATH, content: proposed }] });
+      spl = { files: trial.files, resolved: trial.resolved };
+    }
+    const token = await this.#token(userId, line);
+    return Promise.all(products.map(async (product) => {
+      try {
+        const stored = await this.#storedModels({ token, host: hostOf(product), productProjectId: product.repo.id, fresh: true });
+        // a sync adapts the models to the metamodels of the modules (it adds the ones that are new): that is what the product will have
+        const { models } = await this.#reconcile({ token, product, resolved: spl.resolved, files: spl.files, models: stored, commit: false });
+        const report = await checkProduct({ resolved: spl.resolved, spl: spl.files, models, createEngine });
+        const errors = report.diagnostics.filter((d) => d.severity === 'error').map((d) => d.message);
+        return { ok: errors.length === 0, errors };
+      } catch (error) {
+        if (!(error instanceof LineaCoreError)) throw error;
+        return { ok: false, errors: [error.message] };
+      }
+    }));
   };
 
   /**
@@ -568,7 +605,7 @@ export default class ModularService {
    * Saves the feature model of a line (a commit on `main`). It is checked first, with the rest of the SPL (`ModuleCheckError`, 422, with
    * every diagnostic, when it does not fit), and the version is raised when what it says changed (not for a change of layout or comments).
    */
-  saveLineFeatureModel = async ({ id, userId, content, bump = 'minor', metamodel = FEATURE_MODEL_GRAMMAR }) => {
+  saveLineFeatureModel = async ({ id, userId, content, base, bump = 'minor', metamodel = FEATURE_MODEL_GRAMMAR }) => {
     const { line, token, context, entry } = await this.#lineAndContext({ userId, lineId: id, accessLevel: ACCESS.MAINTAINER, fresh: true });
     if (!context) throw new LineNotModularError();
     // the feature model of a line made of modules is composed from them; the SPL's other models are its own
@@ -576,6 +613,10 @@ export default class ModularService {
     const resolved = await this.#resolvedOf(entry);
     const path = await this.#modelPathOf({ resolved, context, metamodel });
     const before = await this.#reportOf(entry).catch(() => null);
+    // what the person read is not what is stored: someone saved this model meanwhile, and this save would wipe it out
+    const storedNow = before?.configuration?.models.find((m) => m.metamodel === metamodel);
+    const same = (a, b) => String(a ?? '').replace(/\r\n/g, '\n') === String(b ?? '').replace(/\r\n/g, '\n');
+    if (base !== undefined && storedNow?.stored && !same(storedNow.text, base) && !same(storedNow.text, content)) throw new ModelChangedError();
     const report = await checkSpl({ resolved, spl: overlayFiles(context.files, { [path]: content }), createEngine });
     if (!report.ok) throw new ModuleCheckError(`The ${metamodel} model of "${line.name}" does not fit`, report.diagnostics);
 
@@ -722,9 +763,12 @@ export default class ModularService {
   };
 
   /** Saves the model of one metamodel in the product repository (a commit on `main`), and says how the product's models stand. */
-  saveProductModel = async ({ id, userId, metamodel, content, layouts }) => {
+  saveProductModel = async ({ id, userId, metamodel, content, base, layouts }) => {
     const { product, token, context, resolved } = await this.#productContext({ id, userId, accessLevel: ACCESS.DEVELOPER });
     const stored = await this.#storedModels({ token, host: hostOf(product), productProjectId: product.repo.id, fresh: true });
+    // what the person read is not what is stored: someone saved this model meanwhile, and this save would wipe it out
+    const same = (a, b) => String(a ?? '').replace(/\r\n/g, '\n') === String(b ?? '').replace(/\r\n/g, '\n');
+    if (base !== undefined && stored[metamodel] !== undefined && !same(stored[metamodel], base) && !same(stored[metamodel], content)) throw new ModelChangedError();
     const report = await checkProductOnce({ resolved, spl: context.files, models: { ...stored, [metamodel]: content }, createEngine });
     const info = report.metamodels.find((m) => m.name === metamodel);
     if (!info) throw new PackageNotFoundError(`"${metamodel}" is not a metamodel of this line`);
@@ -803,10 +847,19 @@ export default class ModularService {
    * (the selection completed by the feature model): `{ valid, features, error, errorType }`.
    */
   getProductHealth = async ({ id, userId }) => {
-    const { product, token, context, resolved } = await this.#productContext({ id, userId, accessLevel: ACCESS.REPORTER });
+    const { product, line, token, context, resolved } = await this.#productContext({ id, userId, accessLevel: ACCESS.REPORTER });
     const stored = await this.#storedModels({ token, host: hostOf(product), productProjectId: product.repo.id });
     const report = await checkProductOnce({ resolved, spl: context.files, models: stored, createEngine });
-    return healthOfReport({ report, fallbackFeatures: product.spec?.features });
+    const health = healthOfReport({ report, fallbackFeatures: product.spec?.features });
+    if (!health.valid) return health;
+    // a feature model that is only its root derives nothing: the generation says so after the work, so the health says it before
+    try {
+      const entry = await this.#entryOf({ token, userId, line });
+      if (featuresOf({ tree: parseUvl({ content: (await this.#reportOf(entry)).featureModel }) }).length <= 1) {
+        return { ...health, valid: false, error: 'The feature model of the SPL only has its root: add at least one feature to be able to generate products', errorType: 'model' };
+      }
+    } catch { /* the check of the models is what the health says; this is one more thing it may add */ }
+    return health;
   };
 
   /** Rewrites `.linea/product.json` with the product's current version and the modules/metamodels it resolves to now (a commit on `main`). */

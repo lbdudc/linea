@@ -117,7 +117,10 @@ const rangesRule = (field) => check(field)
 // the modules of a modular line, the metamodels of a project, or both: at least one
 const somethingToPin = check('modules').custom((_, { req }) => req.body?.modules !== undefined || req.body?.metamodels !== undefined).withMessage('error_messages.internal_error')
 
-export const saveLineModulesValidator = () => [rangesRule('modules'), rangesRule('metamodels'), somethingToPin, bumpRule, handle]
+// `base`: the modules and metamodels the person read (`{ modules, metamodels }`): refused when someone changed them since
+const baseRule = check('base').optional({ nullable: true }).isObject().withMessage('error_messages.internal_error')
+
+export const saveLineModulesValidator = () => [rangesRule('modules'), rangesRule('metamodels'), somethingToPin, baseRule, bumpRule, handle]
 export const checkLineModulesValidator = () => [rangesRule('modules'), rangesRule('metamodels'), handle]
 
 const locationRule = (source) => source('location').isString().matches(/^[a-z]+:\S+$/).withMessage('error_messages.internal_error')

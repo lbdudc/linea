@@ -98,7 +98,8 @@ export default {
   },
 
   /** The modules of a modular line and/or the metamodels of a project: the whole set, as it is to be. */
-  async saveLineModules({ id, modules, metamodels, bump }) {
-    return (await api.put(`/lines/${id}/modules`, { ...(modules ? { modules } : {}), ...(metamodels ? { metamodels } : {}), ...(bump ? { bump } : {}) })).data;
+  async saveLineModules({ id, modules, metamodels, base, bump }) {
+    // `base` ({ modules, metamodels } as the person read them): the server refuses (409) when someone changed them since
+    return (await api.put(`/lines/${id}/modules`, { ...(modules ? { modules } : {}), ...(metamodels ? { metamodels } : {}), ...(base ? { base } : {}), ...(bump ? { bump } : {}) })).data;
   },
 };

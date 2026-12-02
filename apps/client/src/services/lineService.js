@@ -135,7 +135,8 @@ export default {
     return (await api.post(`/lines/${id}/model/preview`, { content, ...(metamodel ? { metamodel } : {}) }, { signal })).data;
   },
 
-  async saveFeatureModel({id, content, bump, metamodel}) {
-    return (await api.put(`/lines/${id}/model`, { content, ...(bump ? { bump } : {}), ...(metamodel ? { metamodel } : {}) })).data;
+  async saveFeatureModel({id, content, base, bump, metamodel}) {
+    // `base`: the text the person read; the server refuses (409) when someone saved the model since
+    return (await api.put(`/lines/${id}/model`, { content, ...(base === undefined ? {} : { base }), ...(bump ? { bump } : {}), ...(metamodel ? { metamodel } : {}) })).data;
   },
 };

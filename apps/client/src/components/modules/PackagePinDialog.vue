@@ -120,7 +120,7 @@ const save = async () => {
   saving.value = true
   error.value = null
   try {
-    await packageService.saveLineModules({ id: props.lineId, [field.value]: withPackageRange(ranges.value, props.location, proposedRange.value), bump: 'minor' })
+    await packageService.saveLineModules({ id: props.lineId, [field.value]: withPackageRange(ranges.value, props.location, proposedRange.value), base: { [field.value]: ranges.value }, bump: 'minor' })
     notify({ type: 'positive', message: t('modules.pin_saved', { line: props.lineName, version: target.value }) })
     emit('saved')
     emit('update:visible', false)

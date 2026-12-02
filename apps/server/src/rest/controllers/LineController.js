@@ -120,7 +120,7 @@ export default class LineController {
   });
 
   saveFeatureModel = asyncHandler(async (req, res) => {
-    await this.lineService.saveFeatureModel({...req.params, userId: req.userId, content: req.body.content, bump: req.body.bump || undefined, metamodel: req.body.metamodel || undefined});
+    await this.lineService.saveFeatureModel({...req.params, userId: req.userId, content: req.body.content, base: req.body.base ?? undefined, bump: req.body.bump || undefined, metamodel: req.body.metamodel || undefined});
     res.sendStatus(204);
   });
 

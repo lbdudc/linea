@@ -8,7 +8,7 @@ import ModularService from '../model/services/modules/ModularService.js';
 import PackageService from '../model/services/modules/PackageService.js';
 import { usageOf } from '../model/services/modules/packageUsage.js';
 import RegistryService from '../model/services/modules/RegistryService.js';
-import { LineModularReadOnlyError, LineNotModularError, PackageNotFoundError, PackageVersionExistsError, RegistryNotConfiguredError } from '../model/errors/errors.js';
+import { LineModularReadOnlyError, LineNotModularError, ModelChangedError, PackageNotFoundError, PackageVersionExistsError, RegistryNotConfiguredError } from '../model/errors/errors.js';
 import { setup, clear, teardown } from '../test/setup.js';
 import { setupGitlabDouble, resetGitlabDouble, teardownGitlabDouble, gitlabDouble } from '../test/support/withGitlabDouble.js';
 import { upsertFiles } from '../model/services/modules/hosts.js';
@@ -194,6 +194,13 @@ test('a modular line, its product and its models, from the registry to a generat
   expect(fm.text).toContain('UserManagement');
   await expect(lineService.saveFeatureModel({ id: line._id, userId: user._id, content: 'featuremodel X feature X' })).rejects.toBeInstanceOf(LineModularReadOnlyError);
 
+  // a module list saved from what the person read, when someone changed it since, is refused and leaves theirs as it is
+  const before = JSON.stringify((await modularService.getLineModules({ id: line._id, userId: user._id })).spl.modules);
+  await expect(modularService.saveLineModules({ id: line._id, userId: user._id, modules: { [um.location]: '^0.1.0' }, base: { modules: { 'gitlab:registry/other': '^1.0.0' } } })).rejects.toBeInstanceOf(ModelChangedError);
+  expect(JSON.stringify((await modularService.getLineModules({ id: line._id, userId: user._id })).spl.modules)).toBe(before);
+  // from the list that is the line's (or with no base, as the CLI and the agents save) it goes through
+  await modularService.saveLineModules({ id: line._id, userId: user._id, modules: { [um.location]: '^0.1.0' }, base: { modules: { [um.location]: '^0.1.0' } } });
+
   // modules that do not fit are not saved
   await expect(modularService.saveLineModules({ id: line._id, userId: user._id, modules: { 'gitlab:registry/nothing': '*' } }))
     .rejects.toMatchObject({ code: 'MODULE_RESOLUTION_FAILED' });
@@ -247,6 +254,14 @@ test('a modular line, its product and its models, from the registry to a generat
   const redeclared = await modularService.checkProductModels({ id: product._id, userId: user._id, models: { datamodel: 'datamodel shop\n\nentity UM_User {\n}\n' } });
   expect(redeclared.diagnostics.map((d) => d.message).join('\n')).toMatch(/already declared by 'user-management' \(read-only\)/);
   await expect(modularService.saveProductModel({ id: product._id, userId: user._id, metamodel: 'zzz', content: 'x' })).rejects.toBeInstanceOf(PackageNotFoundError);
+
+  // a save from a text that is no longer what is stored (someone saved the model meanwhile) is refused, and leaves theirs as it is
+  const storedText = productRepo().treeAt('main').get('.linea/models/datamodel.datamodel').toString();
+  await expect(modularService.saveProductModel({ id: product._id, userId: user._id, metamodel: 'datamodel', content: 'datamodel mine\n', base: 'datamodel what the person read\n' })).rejects.toBeInstanceOf(ModelChangedError);
+  expect(productRepo().treeAt('main').get('.linea/models/datamodel.datamodel').toString()).toBe(storedText);
+  // from the text that is stored (or with no base, as the CLI and the agents save) it goes through
+  await modularService.saveProductModel({ id: product._id, userId: user._id, metamodel: 'datamodel', content: storedText, base: storedText });
+  await modularService.saveProductModel({ id: product._id, userId: user._id, metamodel: 'datamodel', content: storedText });
 
   // generating derives the product from the composed platform, with its models
   const log = [];

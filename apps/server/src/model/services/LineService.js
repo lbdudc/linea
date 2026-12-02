@@ -640,7 +640,7 @@ export default class LineService {
   getFeatureModel = async ({ id, userId }) => this.modularService.getLineFeatureModel({ id, userId });
 
   /** Saves the feature model of a line, a model of the feature metamodel (see `ModularService.saveLineFeatureModel`). */
-  saveFeatureModel = async ({ id, userId, content, bump = 'minor', metamodel }) => this.modularService.saveLineFeatureModel({ id, userId, content, bump, ...(metamodel ? { metamodel } : {}) });
+  saveFeatureModel = async ({ id, userId, content, base, bump = 'minor', metamodel }) => this.modularService.saveLineFeatureModel({ id, userId, content, bump, ...(base === undefined ? {} : { base }), ...(metamodel ? { metamodel } : {}) });
 
   #versionContext = async ({ id, userId }) => {
     const line = await this.lineRepository.findById(id);

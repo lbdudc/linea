@@ -1,5 +1,5 @@
 import { configure, type Configuration } from '../configuration/configure.js'
-import { hasErrors } from '../diagnostics.js'
+import { hasErrors, uniqueDiagnostics } from '../diagnostics.js'
 import { prepareEngine } from '../metamodels/prepare.js'
 import type { MetamodelEngine, MetamodelInfo } from '../metamodels/engine.js'
 import type { Diagnostic, PackageFiles, ResolvedSpl } from '../types.js'
@@ -38,8 +38,10 @@ export const checkSpl = async ({
     // a check does not write the code anywhere: it is listed, and only what decides something is read
     const plan = await planPlatform({ resolved, spl, loadCode: false })
     diagnostics.push(...plan.diagnostics)
-    return { ok: !hasErrors(diagnostics), diagnostics, metamodels, featureModel: plan.featureModel }
+    const unique = uniqueDiagnostics(diagnostics)
+    return { ok: !hasErrors(unique), diagnostics: unique, metamodels, featureModel: plan.featureModel }
   }
   const composed = await configure({ engine, resolved, spl, metamodels, offered: contributed, diagnostics, loadCode: false })
-  return { ok: !hasErrors(diagnostics), diagnostics, metamodels, featureModel: composed.featureModelUvl, configuration: composed }
+  const unique = uniqueDiagnostics(diagnostics)
+  return { ok: !hasErrors(unique), diagnostics: unique, metamodels, featureModel: composed.featureModelUvl, configuration: composed }
 }

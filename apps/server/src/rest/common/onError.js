@@ -149,6 +149,9 @@ const errorHandlers = {
     RepositoryAccessError: (res, err) => {
       res.status(502).json({ error: 'error_messages.repository_access_failed', detail: err.message });
     },
+    ModelChangedError: (res) => {
+      res.status(409).json({ error: 'error_messages.model_changed' });
+    },
     ProductNotFoundError: (res) => {
       res.status(404).json({ error: 'error_messages.product_not_found' });
     },

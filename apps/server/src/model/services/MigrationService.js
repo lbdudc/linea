@@ -60,9 +60,21 @@ export default class MigrationService {
       this.modularService.mandatoryFeatures({ id: lineId, userId, uvl: proposedUvl }),
     ]);
 
+    // the models of each product (data model, GIS...) against the modules, now and as proposed: a module that goes takes its entities with it
+    const [currentModels, proposedModels] = modules || metamodels
+      ? await Promise.all([
+        this.modularService.checkProductsAgainstModules({ id: lineId, userId, products }),
+        this.modularService.checkProductsAgainstModules({ id: lineId, userId, modules, metamodels, products }),
+      ])
+      : [null, null];
+
     const verdicts = products.map((product, index) => {
-      const current = check(currentVerdicts[index]);
-      const proposed = check(proposedVerdicts[index]);
+      let current = check(currentVerdicts[index]);
+      let proposed = check(proposedVerdicts[index]);
+      if (proposedModels) {
+        if (current.status === 'valid' && !currentModels[index].ok) current = { status: 'invalid', reason: currentModels[index].errors[0] ?? null };
+        if (proposed.status === 'valid' && !proposedModels[index].ok) proposed = { status: 'invalid', reason: proposedModels[index].errors[0] ?? null };
+      }
 
       // a feature the proposed model makes mandatory that the product does not have yet: the sync brings it in
       const added = proposed.status === 'valid'
@@ -84,7 +96,7 @@ export default class MigrationService {
         currentStatus: current.status,
         proposedStatus: proposed.status,
         reason: proposed.reason,
-        errorType: proposed.status === 'valid' ? null : 'selection',
+        errorType: proposed.status === 'valid' ? null : (check(proposedVerdicts[index]).status === 'invalid' ? 'selection' : 'models'),
         features: selections[index],
         added,
       };

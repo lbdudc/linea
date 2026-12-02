@@ -4,6 +4,7 @@ import { PLATFORM_PATHS } from '../constants.js'
 import { FeatureModelEmptyError, FeatureSelectionInvalidError, LinePlatformNotFoundError, TemplateError } from '../errors.js'
 import { describeSelectionFailure, isFeatureSelectionError } from './selection-error.js'
 import { fileExists, readTextFile, resolveLinePaths } from '../fs/workspace.js'
+import { uvlName } from '../feature-model/uvl.js'
 
 /** The feature model the derivation engine reads: the one composed from the SPL's feature model and its modules' (UVL). */
 const resolveEngineModel = (lineDir: string): string => {
@@ -37,7 +38,18 @@ export const createEngine = async (lineDir: string): Promise<DerivationEngineHan
     paths.code, featureModel, config, extraJs, transformation
   )
   namingFailedTemplates(engine as unknown as EngineWithInput)
-  return engine as unknown as DerivationEngineHandle
+  const handle = engine as unknown as DerivationEngineHandle
+  // the engine reads the feature model as UVL, where a name that is not plain (Ñandú, a dot...) is written between quotes: the selection names them so
+  const named = (spec: unknown): unknown => {
+    const features = (spec as { features?: unknown } | null)?.features
+    if (!Array.isArray(features)) return spec
+    const renamed: unknown[] = (features as unknown[]).map((feature) => (typeof feature === 'string' ? uvlName({ name: feature }) : feature))
+    return { ...(spec as object), features: renamed }
+  }
+  return {
+    generateProduct: async (outputDir, spec) => await handle.generateProduct(outputDir, named(spec)),
+    generateZip: async (spec) => await handle.generateZip(named(spec))
+  }
 }
 
 type CodeFileCallback = (filePath: string, ...rest: unknown[]) => unknown

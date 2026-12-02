@@ -102,7 +102,8 @@ const currentProblems = computed(() =>
     ? problemsOf(current.value).map((p) => ({ severity: p.severity, package: '', message: `${p.startLine + 1}:${p.startColumn + 1} ${p.message}` }))
     : [],
 )
-const serverProblems = computed(() => serverReport.value?.diagnostics ?? [])
+// what the server said of what was saved: it says nothing of the edits that are not saved yet, so it goes while there are some
+const serverProblems = computed(() => (dirtyModels.value.length ? [] : serverReport.value?.diagnostics ?? []))
 
 const dirtyNames = () => [...dirtyModels.value.map((m) => m.name), ...(layoutsDirty.value ? ['layout'] : [])]
 
@@ -130,7 +131,7 @@ const save = async () => {
     const models = dirtyModels.value
     for (const [i, m] of models.entries()) {
       const withLayouts = sent !== undefined && i === models.length - 1 ? { layouts: sent } : {}
-      report = await productModelService.saveProductModel({ id: props.productId, metamodel: m.name, content: texts[m.name], ...withLayouts })
+      report = await productModelService.saveProductModel({ id: props.productId, metamodel: m.name, content: texts[m.name], base: savedTexts.value[m.name], ...withLayouts })
       // the features a feature selection comes to are what the product keeps of it
       if (Array.isArray(report?.features)) features = report.features
       savedTexts.value = { ...savedTexts.value, [m.name]: texts[m.name] }

@@ -110,6 +110,7 @@
     @saved="onSaved"
     :lineId="id"
     :content="fileContent"
+    :base="saved[current]"
     :uvl="uvl"
     :metamodel="current"
     :modelPath="modelPath"

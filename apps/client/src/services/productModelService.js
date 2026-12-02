@@ -13,8 +13,10 @@ export default {
   },
 
   /** `layouts` (where the nodes of the diagrams were left) is saved in the same commit when given */
-  async saveProductModel({ id, metamodel, content, layouts }) {
-    return (await api.put(`/products/${id}/models/${metamodel}`, layouts === undefined ? { content } : { content, layouts })).data;
+  async saveProductModel({ id, metamodel, content, base, layouts }) {
+    // `base`: the text the person read; the server refuses (409) when someone saved the model since
+    const body = { content, ...(base === undefined ? {} : { base }), ...(layouts === undefined ? {} : { layouts }) };
+    return (await api.put(`/products/${id}/models/${metamodel}`, body)).data;
   },
 
   /** Sets the feature selection of a product to `features` (names); the selection comes to what they imply. */

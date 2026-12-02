@@ -93,7 +93,7 @@ export const createControllers = ({ packageService = new PackageService(), regis
       res.status(200).send(await modularService.getLineModules({ id: req.params.id, userId: req.userId }))
     }),
     save: asyncHandler(async (req, res) => {
-      res.status(200).send(await modularService.saveLineModules({ id: req.params.id, userId: req.userId, modules: req.body.modules, metamodels: req.body.metamodels, bump: req.body.bump || undefined }))
+      res.status(200).send(await modularService.saveLineModules({ id: req.params.id, userId: req.userId, modules: req.body.modules, metamodels: req.body.metamodels, base: req.body.base ?? undefined, bump: req.body.bump || undefined }))
     }),
     check: asyncHandler(async (req, res) => {
       res.status(200).send(await modularService.checkLineModules({ id: req.params.id, userId: req.userId, modules: req.body?.modules, metamodels: req.body?.metamodels }))

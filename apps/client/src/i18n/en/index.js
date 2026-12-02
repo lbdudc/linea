@@ -2122,6 +2122,7 @@ export default {
     spec_object_validation: 'The product specification is not valid',
     basicData_object_validation: 'The product basic data is not valid',
     content_validation: 'The feature model cannot be empty',
+    model_changed: 'The model changed since you opened it: someone saved it before. Reload to see their changes instead of overwriting them.',
     basicData_name_validation: 'Product name is required',
     basicData_version_format: 'Version must follow the format X.Y.Z (e.g. 1.0.0)',
     no_deployed_snapshot: 'The last generation did not keep its specification',

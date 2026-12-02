@@ -11,6 +11,10 @@ class IncorrectCredentialsError extends Error {
   class ProductNotFoundError extends Error {
   }
 
+  // a model was saved by someone else since the one who saves now read it: saving would overwrite theirs without them knowing
+  class ModelChangedError extends Error {
+  }
+
   // git could not open a repository (wrong credentials for it, host down...): what git said is the detail
   class RepositoryAccessError extends Error {
   }
@@ -95,7 +99,7 @@ class TooManyAttemptsError extends Error {
   }
 }
 
-export { RestoreBlockedError, LineDeletedError, isLineDeleted, assertLineAlive, MembersOnHostError, TooManyAttemptsError, NoPipelineError, NoPendingUpdateError, NoDeployedSnapshotError, RegistryNotConfiguredError, LineNotModularError, LineModularReadOnlyError, IncorrectCredentialsError, UserNotFoundError, LineNotFoundError, ProductNotFoundError, RepositoryAccessError, AlreadyExistentUserError, AlreadyExistentLineError, AlreadyExistentProductError, PermissionError, LinePlatformNotFoundError };
+export { RestoreBlockedError, LineDeletedError, isLineDeleted, assertLineAlive, MembersOnHostError, TooManyAttemptsError, NoPipelineError, NoPendingUpdateError, NoDeployedSnapshotError, RegistryNotConfiguredError, LineNotModularError, LineModularReadOnlyError, IncorrectCredentialsError, UserNotFoundError, LineNotFoundError, ProductNotFoundError, ModelChangedError, RepositoryAccessError, AlreadyExistentUserError, AlreadyExistentLineError, AlreadyExistentProductError, PermissionError, LinePlatformNotFoundError };
 
 // the errors of the registry are the library's: the server and the CLI raise (and map) the same ones
 export { PackageNotFoundError, PackageNotAllowedError, PackageVersionExistsError };

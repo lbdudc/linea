@@ -8,6 +8,8 @@ const small = (value) => JSON.stringify(value ?? {}).length <= MAX_LAYOUTS_CHARS
 export const saveProductModelValidator = [
   param('metamodel').matches(/^[a-zA-Z0-9_\-.]+$/).withMessage('error_messages.internal_error'),
   check('content').isString().withMessage('error_messages.content_validation'),
+  // the text the person read: when it is no longer what is stored, someone saved meanwhile
+  check('base').optional().isString().withMessage('error_messages.internal_error'),
   check('layouts').optional().isObject().custom(small).withMessage('error_messages.internal_error'),
   handleValidationErrors,
 ];

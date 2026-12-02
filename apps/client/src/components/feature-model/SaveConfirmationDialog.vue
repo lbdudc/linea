@@ -208,6 +208,8 @@ export default {
     lineId:    { type: String,  required: true },
     // the feature model of a line with its own file ...
     content:   { type: String,  default: null },
+    // the text of it that the person read: when it is no longer what is stored, someone saved meanwhile and the save is refused
+    base:      { type: String,  default: undefined },
     // the same model as UVL: what the impact on the products is worked out from
     uvl:       { type: String,  default: null },
     // which model of the SPL this is (the feature model when it is not said)
@@ -291,7 +293,7 @@ export default {
       this.diagnostics = [];
       try {
         if (this.modules) await this.saveModules({ modules: this.modules, bump: this.bump });
-        else await lineService.saveFeatureModel({ id: this.lineId, content: this.content, bump: this.bump, ...(this.metamodel ? { metamodel: this.metamodel } : {}) });
+        else await lineService.saveFeatureModel({ id: this.lineId, content: this.content, ...(this.base === undefined ? {} : { base: this.base }), bump: this.bump, ...(this.metamodel ? { metamodel: this.metamodel } : {}) });
         const line = await lineService.findLineById({ id: this.lineId });
         this.saveResult = {
           previousVersion: this.previousVersion,

@@ -1,3 +1,4 @@
+import { crossReferenceDiagnostics } from './cross-references.js'
 import { configure, type Configuration } from '../configuration/configure.js'
 import { hasErrors } from '../diagnostics.js'
 import type { EngineProblem, MetamodelEngine, MetamodelInfo } from '../metamodels/engine.js'
@@ -78,6 +79,7 @@ export const checkProduct = async ({
     }
     if (built.ok) {
       merged = built.model?.spec
+      diagnostics.push(...crossReferenceDiagnostics({ spec: merged }))
       byMetamodel = Object.fromEntries((built.model?.instances ?? []).map((instance) => [instance.metamodel, instance.spec]))
     }
   }

@@ -115,7 +115,7 @@ describe('ProductModelsEditor', () => {
     await save.trigger('click')
     await flushPromises()
     expect(saveProductModel).toHaveBeenCalledTimes(1)
-    expect(saveProductModel).toHaveBeenCalledWith({ id: 'p1', metamodel: 'datamodel', content: 'datamodel changed\n' })
+    expect(saveProductModel).toHaveBeenCalledWith({ id: 'p1', metamodel: 'datamodel', content: 'datamodel changed\n', base: 'datamodel shop\n' })
     expect(wrapper.text()).toContain('a problem only the server sees')
     expect(button(wrapper, T.labels.save).attributes('disabled')).toBeDefined()
   })
@@ -183,8 +183,8 @@ describe('ProductModelsEditor', () => {
       await button(wrapper, T.modules.save_n.replace('{n}', '2')).trigger('click')
       await flushPromises()
       expect(saveProductModel.mock.calls.map(([args]) => args)).toEqual([
-        { id: 'p1', metamodel: 'basic', content: 'basic changed\n' },
-        { id: 'p1', metamodel: 'datamodel', content: 'datamodel changed\n', layouts: MOVED },
+        { id: 'p1', metamodel: 'basic', content: 'basic changed\n', base: 'basic shop\n' },
+        { id: 'p1', metamodel: 'datamodel', content: 'datamodel changed\n', base: 'datamodel shop\n', layouts: MOVED },
       ])
       expect(saveProductLayouts).not.toHaveBeenCalled()
     })
@@ -227,5 +227,18 @@ describe('ProductModelsEditor', () => {
     await button(wrapper, T.modules.save_n.replace('{n}', '1')).trigger('click')
     await flushPromises()
     expect(wrapper.find('.p-message').exists()).toBe(true)
+  })
+
+  it('says the model changed, and keeps the edit, when someone saved it meanwhile', async () => {
+    saveProductModel.mockRejectedValue({ response: { status: 409, data: { error: 'error_messages.model_changed' } } })
+    const wrapper = await mountEditor()
+    handle.emit([state('datamodel', 'x\n')])
+    await flushPromises()
+    handle.texts = { datamodel: 'x\n' }
+    await button(wrapper, T.modules.save_n.replace('{n}', '1')).trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.p-message').text()).toContain(T.error_messages.model_changed)
+    // what was typed is still there to save again once the model is reloaded
+    expect(wrapper.vm.dirty()).toEqual(['datamodel'])
   })
 })

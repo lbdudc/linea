@@ -248,7 +248,7 @@ export default class ProductController {
 
   saveModel = asyncHandler(async (req, res) => {
     const { id, metamodel } = req.params;
-    const saved = await this.modularService.saveProductModel({ id, metamodel, content: req.body.content, layouts: req.body.layouts, userId: req.userId });
+    const saved = await this.modularService.saveProductModel({ id, metamodel, content: req.body.content, base: req.body.base, layouts: req.body.layouts, userId: req.userId });
     // the features of the spec index the selection: they follow it
     if (Array.isArray(saved.features)) await this.productService.setFeatures({ id, userId: req.userId, features: saved.features });
     // the product has something saved that no generation has deployed, if it was a change: the lists must not keep saying otherwise
