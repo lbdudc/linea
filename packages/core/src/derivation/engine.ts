@@ -46,10 +46,12 @@ export const createEngine = async (lineDir: string): Promise<DerivationEngineHan
     const renamed: unknown[] = (features as unknown[]).map((feature) => (typeof feature === 'string' ? uvlName({ name: feature }) : feature))
     return { ...(spec as object), features: renamed }
   }
-  return {
-    generateProduct: async (outputDir, spec) => await handle.generateProduct(outputDir, named(spec)),
-    generateZip: async (spec) => await handle.generateZip(named(spec))
-  }
+  // every other method of the engine (analyseAnnotations, ...) stays reachable: only these two take a selection
+  const { generateProduct, generateZip } = handle
+  return Object.assign(handle, {
+    generateProduct: async (outputDir: string, spec: unknown) => await generateProduct.call(handle, outputDir, named(spec)),
+    generateZip: async (spec: unknown) => await generateZip.call(handle, named(spec))
+  })
 }
 
 type CodeFileCallback = (filePath: string, ...rest: unknown[]) => unknown
