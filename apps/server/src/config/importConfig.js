@@ -130,6 +130,7 @@ export const rollbackImport = async (befores, apply) => {
         const { enabled, settings } = before.gitHost.patch;
         await apply.gitHost(before.gitHost.kind, { ...(enabled === undefined ? {} : { enabled }), ...(settings ? { settings } : {}) });
       } else if (before.admin) {
+        if (await apply.adminChangedSince?.(before.admin.userId)) { results.push({ area, id, ok: false, error: 'changed since the import, left as it is' }); continue; }
         await apply.admin(before.admin.userId, before.admin.admin);
       } else if (before.plugin) {
         if (!before.plugin.installed) { results.push({ area, id, ok: false, error: 'the plugin stays installed' }); continue; }

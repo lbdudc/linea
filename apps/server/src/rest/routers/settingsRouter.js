@@ -7,6 +7,7 @@ import { listAccounts } from '../../config/adminConfig.js';
 import { Container } from 'typedi';
 import UserService from '../../model/services/UserService.js';
 import { planImport, applyImport, describePlan, rollbackImport } from '../../config/importConfig.js';
+import AuditEntry from '../../model/entities/auditEntry.js';
 import { rememberImport, listImports, findImport } from '../../config/importHistory.js';
 import mongoose from 'mongoose';
 import { backups } from '../../model/services/BackupService.js';
@@ -80,7 +81,10 @@ settingsRouter.post('/import/:id/rollback', requireAdmin, asyncHandler(async (re
   const entry = await findImport(req.params.id);
   if (!entry) return res.status(404).json({ error: 'error_messages.not_found' });
   if (entry.rolledBackAt) return res.status(409).json({ error: 'error_messages.internal_error', detail: 'already rolled back' });
-  const results = await rollbackImport(entry.before, applier());
+  const results = await rollbackImport(entry.before, {
+    ...applier(),
+    adminChangedSince: (userId) => AuditEntry.exists({ action: 'user.admin', target: userId, at: { $gt: entry.at } }),
+  });
   entry.rolledBackAt = new Date();
   await entry.save();
   record({ userId: req.userId, action: 'settings.import-rollback', target: String(entry._id), detail: { restored: results.filter((r) => r.ok).map((r) => `${r.area}:${r.id}`), failed: results.filter((r) => !r.ok).map((r) => `${r.area}:${r.id}`) }, ip: req.ip });

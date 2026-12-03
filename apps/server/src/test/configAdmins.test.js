@@ -28,3 +28,10 @@ test('an import only grants, and rolling it back takes away what it gave', async
   await rollbackImport(plan.changes, { admin });
   expect(admin).toHaveBeenLastCalledWith('2', false);
 });
+
+test('rolling back leaves an administrator that somebody changed after the import', async () => {
+  const admin = vi.fn();
+  const results = await rollbackImport([{ area: 'admin', id: 'local:ana', before: { admin: { userId: '2', admin: false } } }], { admin, adminChangedSince: async () => true });
+  expect(admin).not.toHaveBeenCalled();
+  expect(results[0].ok).toBe(false);
+});
