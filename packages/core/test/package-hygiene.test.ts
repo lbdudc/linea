@@ -54,7 +54,7 @@ describe('package hygiene', () => {
 
   it('pins spl-js-engine to an exact commit over https', () => {
     const spec = pkg.dependencies?.['spl-js-engine'] ?? ''
-    expect(spec).toContain('#3b64b69b74495e3993fb08bee7daa9cf166d49fb')
+    expect(spec).toContain('#b3f40181242520e2ca19b31627f5b339809e6485')
     expect(spec.startsWith('git+https://'), `must use git+https://, got "${spec}"`).toBe(true)
     expect(spec).not.toContain('git+ssh')
   })

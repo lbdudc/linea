@@ -49,7 +49,7 @@
     "nock": "^13.3.8",
     "semver": "^7.8.5",
     "socket.io": "^4.7.3",
-    "spl-js-engine": "git+https://github.com/lbdudc/spl-js-engine.git#3b64b69b74495e3993fb08bee7daa9cf166d49fb",
+    "spl-js-engine": "git+https://github.com/lbdudc/spl-js-engine.git#b3f40181242520e2ca19b31627f5b339809e6485",
     "supertest": "^6.3.3",
     "typedi": "^0.10.0",
     "uuid": "^9.0.1",
