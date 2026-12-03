@@ -80,7 +80,10 @@ const columns = computed(() => props.items.map((item, index) => {
         <tr><th scope="col">{{ t('quick.period') }}</th><th v-for="row in legend" :key="row.outcome" scope="col">{{ row.label }}</th></tr>
       </thead>
       <tbody>
-        <tr v-for="col in columns" :key="col.key"><th scope="row">{{ col.title }}</th><td v-for="row in legend" :key="row.outcome">{{ col[row.outcome] }}</td></tr>
+        <tr v-for="col in columns" :key="col.key"><th scope="row">{{ col.title }}</th><td v-for="row in legend" :key="row.outcome">
+            <router-link v-if="col[row.outcome] && col.links?.[row.outcome]" :to="col.links[row.outcome]">{{ col[row.outcome] }}</router-link>
+            <template v-else>{{ col[row.outcome] }}</template>
+          </td></tr>
       </tbody>
     </table>
   </div>

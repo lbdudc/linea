@@ -386,6 +386,16 @@ const togglePin = (key) => {
   localStorage.setItem(PINS_KEY, JSON.stringify(pins.value))
 }
 
+const copyLink = async (path) => {
+  const url = new URL(path, window.location.origin).href
+  try {
+    await navigator.clipboard.writeText(url)
+    notify({ position: 'bottom-right', type: 'positive', message: t('quick.link_copied') })
+  } catch {
+    notify({ position: 'bottom-right', type: 'negative', message: url })
+  }
+}
+
 const nodeMenu = ref(null)
 const menuNode = ref(null)
 const webUrlOf = (node) => (node.type === 'line' ? lines.value : products.value)?.find((entry) => String(entry._id) === node.id)?.webUrl ?? null
@@ -397,7 +407,7 @@ const nodeItems = computed(() => {
     { label: t('quick.open'), icon: 'pi pi-arrow-right', command: () => go(node.path) },
     ...(node.type === 'product' ? [{ label: t('quick.generation'), icon: 'pi pi-play', command: () => go(`${node.path}?tab=overview`) }] : []),
     ...(url ? [{ label: t('quick.open_host'), icon: 'pi pi-external-link', command: () => window.open(url, '_blank', 'noopener') }] : []),
-    { label: t('quick.copy_link'), icon: 'pi pi-link', command: () => navigator.clipboard?.writeText(new URL(node.path, window.location.origin).href).then(() => notify({ position: 'bottom-right', type: 'positive', message: t('quick.link_copied') })) },
+    { label: t('quick.copy_link'), icon: 'pi pi-link', command: () => copyLink(node.path) },
     { label: t(pins.value.includes(node.key) ? 'quick.unpin' : 'quick.pin'), icon: 'pi pi-bookmark', command: () => togglePin(node.key) },
   ]
 })
