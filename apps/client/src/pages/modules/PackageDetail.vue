@@ -24,6 +24,8 @@ import { listPathOf } from 'components/modules/packageRoutes'
 import ManifestEditor from 'components/modules/ManifestEditor.vue'
 import ViewsCustomizer from 'components/modules/ViewsCustomizer.vue'
 import FileTree from 'components/modules/FileTree.vue'
+import ChangelogPanel from 'components/changelog/ChangelogPanel.vue'
+import { newestFirst } from 'components/modules/pinning'
 import { useT } from 'src/composables/useT'
 import { slotItems, localized } from 'src/plugins/registry'
 import { pluginTabKey } from 'src/plugins/lineTabs'
@@ -58,6 +60,12 @@ const actionError = ref(null)
 const failures = ref([])
 
 const newFile = ref('')
+
+const history = computed(() => {
+  const versions = newestFirst(pkg.value?.versions ?? [])
+  return versions.map((version, index) => ({ version, from: versions[index + 1] ?? null }))
+})
+const changelogOf = ({ version, from }) => () => packageService.getChangelog({ kind: props.kind, location: pkg.value.location, from: from ?? undefined, to: version })
 
 // a metamodel is written in the studio (editors that know the language, tests, preview); its files can still be edited one by one
 // the page is cut in tabs so each job has its own room: reading what the package is, editing it, releasing it
@@ -332,6 +340,7 @@ onBeforeUnmount(() => {
             <Tab value="summary">{{ $t('modules.tab_summary') }}</Tab>
             <Tab v-if="kind === 'metamodel'" value="studio">{{ $t('modules.studio') }}</Tab>
             <Tab value="files">{{ $t('modules.files') }} <Badge :value="pkg.files.length" severity="secondary" class="package__tabcount" /></Tab>
+            <Tab value="versions" name="package-tab-versions">{{ $t('modules.versions') }}</Tab>
             <Tab value="release">{{ $t('modules.tab_release') }}</Tab>
             <Tab v-for="item in pluginTabs" :key="item.key" :value="item.key" :name="`package-tab-${item.id}`">{{ item.label ? localized(item.label, $i18n.locale) : item.plugin }}</Tab>
           </TabList>
@@ -427,14 +436,19 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
-      <section v-show="tab === 'release'" class="package__panel package__release">
+      <div v-if="tab === 'versions'" class="package__panel">
         <Panel class="card package__versions-block" :header="$t('modules.versions')">
-          <ul v-if="pkg.versions.length" role="list" class="package__versions">
-            <li v-for="version in pkg.versions" :key="version"><Tag severity="secondary" :value="`v${version}`" class="package__version" /></li>
+          <ul v-if="history.length" role="list" class="package__versions">
+            <li v-for="entry in history" :key="entry.version" :data-version="entry.version">
+              <Tag severity="secondary" :value="`v${entry.version}`" class="package__version" />
+              <ChangelogPanel :load="changelogOf(entry)" :open="entry === history[0]" :name="`package-changelog-${entry.version}`" />
+            </li>
           </ul>
           <p v-else class="package__unpublished">{{ $t('modules.versions_none') }}</p>
         </Panel>
+      </div>
 
+      <section v-show="tab === 'release'" class="package__panel package__release">
         <Panel class="card package__release-bar" :header="$t('modules.release')">
           <p class="package__release-hint">{{ $t('modules.publish_hint') }}</p>
           <div class="package__release-actions">
@@ -525,7 +539,7 @@ onBeforeUnmount(() => {
 .package__files { position: sticky; top: 8px; --p-panel-content-padding: 10px; }
 .package__new { display: flex; gap: 6px; margin: 10px 0 0; }
 .package__new :deep(input) { flex: 1; min-width: 0; }
-.package__versions { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.package__versions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .package__editor { --p-panel-content-padding: 0; --p-panel-header-padding: 6px 10px 6px 14px; }
 .package__editor :deep(.p-panel-header) { width: 100%; }
 .package__editor-bar { display: flex; align-items: center; gap: 8px; width: 100%; font-size: 12px; min-width: 0; }
