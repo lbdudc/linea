@@ -2,6 +2,7 @@
 import { computed, getCurrentInstance, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Menu from 'primevue/menu'
+import ContextMenu from 'primevue/contextmenu'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'
@@ -366,6 +367,58 @@ async function syncProduct() {
   }
 }
 
+const PINS_KEY = 'linea-explorer-pins'
+const readPins = () => {
+  try {
+    const value = JSON.parse(localStorage.getItem(PINS_KEY))
+    return Array.isArray(value) ? value : []
+  } catch {
+    return []
+  }
+}
+const pins = ref(readPins())
+const pinnedNodes = computed(() => {
+  const byKey = new Map(tree.value.flatMap((line) => [line, ...line.children]).map((node) => [node.key, node]))
+  return pins.value.map((key) => byKey.get(key)).filter((node) => node?.path)
+})
+const togglePin = (key) => {
+  pins.value = pins.value.includes(key) ? pins.value.filter((pin) => pin !== key) : [...pins.value, key]
+  localStorage.setItem(PINS_KEY, JSON.stringify(pins.value))
+}
+
+const nodeMenu = ref(null)
+const menuNode = ref(null)
+const webUrlOf = (node) => (node.type === 'line' ? lines.value : products.value)?.find((entry) => String(entry._id) === node.id)?.webUrl ?? null
+const nodeItems = computed(() => {
+  const node = menuNode.value
+  if (!node) return []
+  const url = webUrlOf(node)
+  return [
+    { label: t('quick.open'), icon: 'pi pi-arrow-right', command: () => go(node.path) },
+    ...(node.type === 'product' ? [{ label: t('quick.generation'), icon: 'pi pi-play', command: () => go(`${node.path}?tab=overview`) }] : []),
+    ...(url ? [{ label: t('quick.open_host'), icon: 'pi pi-external-link', command: () => window.open(url, '_blank', 'noopener') }] : []),
+    { label: t('quick.copy_link'), icon: 'pi pi-link', command: () => navigator.clipboard?.writeText(new URL(node.path, window.location.origin).href).then(() => notify({ position: 'bottom-right', type: 'positive', message: t('quick.link_copied') })) },
+    { label: t(pins.value.includes(node.key) ? 'quick.unpin' : 'quick.pin'), icon: 'pi pi-bookmark', command: () => togglePin(node.key) },
+  ]
+})
+const openNodeMenu = (event, node) => {
+  if (!node.path) return
+  menuNode.value = node
+  nodeMenu.value?.show(event)
+}
+
+const onTreeKey = (event, node) => {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    const links = [...event.currentTarget.closest('ul').querySelectorAll('a.explorer__link')]
+    const next = links[links.indexOf(event.currentTarget) + (event.key === 'ArrowDown' ? 1 : -1)]
+    event.preventDefault()
+    next?.focus()
+  } else if (node.type === 'line' && node.children.length && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+    event.preventDefault()
+    if (isOpen(node) !== (event.key === 'ArrowRight')) toggleBranch(node)
+  }
+}
+
 const since = (at) => (at ? relativeShort(at, instance?.proxy?.$i18n?.locale) : '')
 const shown = (node, max = 24) => middleTruncate(node.label, node.reason ? 20 : max)
 </script>
@@ -514,6 +567,18 @@ const shown = (node, max = 24) => middleTruncate(node.label, node.reason ? 20 : 
             </ul>
           </template>
 
+          <template v-if="!context && scope === 'all' && !filter.trim() && pinnedNodes.length">
+            <div class="explorer__section"><span>{{ $t('quick.pinned') }}</span></div>
+            <ul class="explorer__list" name="explorer-pins">
+              <li v-for="node in pinnedNodes" :key="node.key" class="explorer__item" @contextmenu="openNodeMenu($event, node)">
+                <span class="explorer__dot" :class="node.tone ? `explorer__dot--${node.tone}` : ''" />
+                <a class="explorer__link" :href="node.path" :title="node.label" @click.prevent="go(node.path)">
+                  <span class="explorer__name">{{ shown(node) }}</span>
+                </a>
+              </li>
+            </ul>
+          </template>
+
           <div class="explorer__section">
             <span>{{ $t('labels.explorer_lines') }}</span>
             <button type="button" class="explorer__plus" name="new-line" :title="$t('labels.explorer_new_line')" :aria-label="$t('labels.explorer_new_line')" @click="router.push('/add')">
@@ -523,7 +588,7 @@ const shown = (node, max = 24) => middleTruncate(node.label, node.reason ? 20 : 
 
           <ul class="explorer__list" role="tree">
             <template v-for="line in filteredNodes" :key="line.key">
-              <li class="explorer__item explorer__item--line" role="treeitem" :aria-expanded="line.children.length ? isOpen(line) : undefined">
+              <li class="explorer__item explorer__item--line" role="treeitem" :aria-expanded="line.children.length ? isOpen(line) : undefined" @contextmenu="openNodeMenu($event, line)">
                 <button
                   type="button"
                   class="explorer__chevron"
@@ -540,6 +605,7 @@ const shown = (node, max = 24) => middleTruncate(node.label, node.reason ? 20 : 
                   :href="line.path || undefined"
                   :title="line.label"
                   @click.prevent="go(line.path)"
+                  @keydown="onTreeKey($event, line)"
                 >
                   <span class="explorer__name explorer__name--line" :class="{ 'explorer__name--deleted': line.deleted }">{{ line.label }}</span>
                 </component>
@@ -548,9 +614,9 @@ const shown = (node, max = 24) => middleTruncate(node.label, node.reason ? 20 : 
                 <span class="explorer__count">{{ line.total }}</span>
               </li>
               <template v-if="isOpen(line)">
-                <li v-for="node in line.children" :key="node.key" class="explorer__item explorer__item--product" :class="{ 'explorer__item--current': node.id === productId }" role="treeitem">
+                <li v-for="node in line.children" :key="node.key" class="explorer__item explorer__item--product" :class="{ 'explorer__item--current': node.id === productId }" role="treeitem" @contextmenu="openNodeMenu($event, node)">
                   <span class="explorer__dot" :class="node.tone ? `explorer__dot--${node.tone}` : ''" />
-                  <a class="explorer__link" :href="node.path" :title="node.label" @click.prevent="go(node.path)">
+                  <a class="explorer__link" :href="node.path" :title="node.label" @click.prevent="go(node.path)" @keydown="onTreeKey($event, node)">
                     <span class="explorer__name">{{ shown(node) }}</span>
                   </a>
                   <span v-if="node.reason" class="explorer__reason" :class="`explorer__reason--${node.tone}`">{{ reasonText(node.reason, $t) }}</span>
@@ -564,6 +630,8 @@ const shown = (node, max = 24) => middleTruncate(node.label, node.reason ? 20 : 
           </p>
         </template>
       </div>
+
+      <ContextMenu ref="nodeMenu" :model="nodeItems" />
 
       <div class="explorer__footer">
         <button v-if="context?.kind === 'product'" type="button" class="explorer__action" name="explorer-sync" :disabled="syncing" @click="syncProduct">

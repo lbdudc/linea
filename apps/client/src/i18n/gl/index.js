@@ -1,5 +1,13 @@
 export default {
   quick: {
+    open: 'Abrir',
+    generation: 'Ir á xeración',
+    open_host: 'Abrir no host git',
+    copy_link: 'Copiar ligazón',
+    link_copied: 'Ligazón copiada',
+    pin: 'Fixar',
+    unpin: 'Desfixar',
+    pinned: 'Fixados',
     show_table: 'Ver como táboa',
     show_chart: 'Ver como gráfica',
     period: 'Período',

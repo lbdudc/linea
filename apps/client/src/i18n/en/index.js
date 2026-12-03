@@ -1,6 +1,14 @@
 
 export default {
   quick: {
+    open: 'Open',
+    generation: 'Go to generation',
+    open_host: 'Open in git host',
+    copy_link: 'Copy link',
+    link_copied: 'Link copied',
+    pin: 'Pin',
+    unpin: 'Unpin',
+    pinned: 'Pinned',
     show_table: 'Show as table',
     show_chart: 'Show as chart',
     period: 'Period',
