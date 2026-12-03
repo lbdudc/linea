@@ -79,7 +79,8 @@ describe('sessions', () => {
     expect((await request(app).delete(`/api/users/${ana._id}/sessions`).set('Authorization', `Bearer ${beaToken}`)).status).toBe(403);
     expect((await request(app).delete(`/api/users/${ana._id}/sessions`).set('Authorization', `Bearer ${rootToken}`)).status).toBe(204);
     expect((await request(app).get('/api/users/me/sessions').set('Authorization', `Bearer ${anaToken}`)).status).toBe(401);
-    expect(await auditActions(app, rootToken)).toContain('user.sign-out-everywhere');
+    // the entry is written once the answer has been sent
+    await expect.poll(() => auditActions(app, rootToken)).toContain('user.sign-out-everywhere');
   });
 });
 
