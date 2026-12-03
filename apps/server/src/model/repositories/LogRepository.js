@@ -61,7 +61,7 @@ export default class LogRepository extends MongooseRepository {
     }
 
     async findVersionDetails(productId) {
-        const logs = await this.model.find({ productId }).sort({ createdAt: 1 }).populate('userId', 'username').lean();
+        const logs = await this.model.find({ productId }).sort({ createdAt: 1, _id: 1 }).populate('userId', 'username').lean();
         const details = {};
         for (const log of logs) {
             if (log.message === 'log.checking_selection') delete details[log.version];
