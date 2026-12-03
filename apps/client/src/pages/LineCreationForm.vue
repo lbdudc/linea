@@ -84,6 +84,7 @@ export default {
       // the git host the line is created on (chosen when there is more than one)
       host: null,
       restored: false,
+      draftReady: false,
     }
   },
   computed: {
@@ -191,6 +192,7 @@ export default {
     draft: {
       deep: true,
       handler(draft) {
+        if (!this.draftReady) return
         if (!this.started) return forgetDraft()
         try { window.sessionStorage.setItem(DRAFT, JSON.stringify(draft)) } catch { return }
       },
@@ -208,6 +210,7 @@ export default {
       this.restored = true
     }
     await loadGitHosts()
+    if (!gitHosts.hosts.length) return
     // the remote of their profile (the one in use now), else the primary host if they have an account on it, else the first they have
     const mine = this.hostChoices.filter((h) => h.linked)
     this.host = (mine.find((h) => h.id === state.user?.activeHost) ?? mine.find((h) => h.id === gitHosts.primary) ?? mine[0] ?? this.hostChoices[0])?.id ?? null
@@ -215,9 +218,11 @@ export default {
     if (keptHost) this.host = draft.host
     else if (draft?.host) this.selections = {}
     await this.loadNamespaces()
-    if (!keptHost || this.host !== draft.host) return
-    if (draft.parentNamespaceId === null && !this.namespaceRequired) this.parentNamespaceId = null
-    else if (this.namespaceOptions.some((o) => o.id === draft.parentNamespaceId)) this.parentNamespaceId = draft.parentNamespaceId
+    if (keptHost && this.host === draft.host) {
+      if (draft.parentNamespaceId === null && !this.namespaceRequired) this.parentNamespaceId = null
+      else if (this.namespaceOptions.some((o) => o.id === draft.parentNamespaceId)) this.parentNamespaceId = draft.parentNamespaceId
+    }
+    this.draftReady = true
   },
   methods: {
     hostName,
