@@ -20,7 +20,7 @@ export const bootstrapLocalRegistry = async ({ dir = process.env.REGISTRY_DIR, l
   if (!(await provider.findNamespace({ token: TOKEN, fullPath: root }))) await provider.createNamespace({ token: TOKEN, name: root });
   await ensureRegistryRepository({ provider, token: TOKEN, location });
   const catalog = createGitCatalog({ provider, token: TOKEN, location });
-  const published = await publishFolder({ provider, token: TOKEN, dir, root, catalog });
+  const published = await publishFolder({ provider, token: TOKEN, dir, root, catalog, skipPublished: true });
   log.info(`[registry] ${location}: ${published.length} package(s) from ${dir}`);
   const group = process.env.LINEA_EXAMPLES_GROUP || 'examples';
   const examples = await publishExamples({ provider, token: TOKEN, root, group, dir, log: () => {} });

@@ -118,7 +118,7 @@ services:
     labels:
       # what the proxy serves from here: the API, and its websocket
       - "traefik.enable=true"
-      - "proxy.project=linea"
+      - "proxy.project=${COMPOSE_PROJECT_NAME}"
       - "traefik.http.services.linea-server.loadbalancer.server.port=3000"
       - "traefik.http.routers.linea-api.rule=PathPrefix(`/api/`)"
       - "traefik.http.routers.linea-api.service=linea-server"
@@ -175,28 +175,21 @@ services:
     logging: *logging
     restart: unless-stopped
     labels:
-      # everything that is not the API. The page itself is revalidated, so a new build's asset names are picked up at once; what Vite
-      # puts in /assets has the hash of its content in the name, so the browser keeps it for good.
+      # everything that is not the API (the client's own server sets how long the browser keeps each file: apps/client/nginx.conf)
       - "traefik.enable=true"
-      - "proxy.project=linea"
+      - "proxy.project=${COMPOSE_PROJECT_NAME}"
       - "traefik.http.services.linea-client.loadbalancer.server.port=4000"
       - "traefik.http.routers.linea-client.rule=PathPrefix(`/`)"
       - "traefik.http.routers.linea-client.priority=1"
-      - "traefik.http.routers.linea-client.middlewares=linea-revalidate"
-      - "traefik.http.routers.linea-assets.rule=PathPrefix(`/assets/`)"
-      - "traefik.http.routers.linea-assets.service=linea-client"
-      - "traefik.http.routers.linea-assets.middlewares=linea-immutable"
-      - "traefik.http.middlewares.linea-revalidate.headers.customresponseheaders.Cache-Control=no-cache, must-revalidate"
-      - "traefik.http.middlewares.linea-immutable.headers.customresponseheaders.Cache-Control=public, max-age=31536000, immutable"
 
   # The only thing exposed: it routes by the labels of the services above (see them), and nothing else. It reads the Docker socket
-  # for that, so it only follows containers that carry `proxy.project=linea`: another project's proxy on this host never routes these.
+  # for that, so it only follows containers that carry `proxy.project=<this project's name>`: another LINEA (or anything else) on this host is never routed.
   proxy:
     image: traefik:v3.6
     command:
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
-      - "--providers.docker.constraints=Label(`proxy.project`,`linea`)"
+      - "--providers.docker.constraints=Label(`proxy.project`,`${COMPOSE_PROJECT_NAME}`)"
       - "--entrypoints.web.address=:80"
       - "--ping=true"
     ports:

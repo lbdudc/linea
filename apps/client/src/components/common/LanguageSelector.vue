@@ -27,12 +27,12 @@ const toggle = (evt) => menuRef.value?.toggle(evt)
   <Button
     text
     size="small"
+    :label="named ? currentName : undefined"
     :style="{ color: 'var(--text-muted)' }"
     :aria-label="$t('labels.language')"
     @click="toggle"
   >
     <template #icon><i class="pi pi-globe" style="font-size: 18px" aria-hidden="true" /></template>
-    <template v-if="named" #default><span class="language-name">{{ currentName }}</span></template>
   </Button>
   <Menu ref="menuRef" :model="items" popup />
 </template>
