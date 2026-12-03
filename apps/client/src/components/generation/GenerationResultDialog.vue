@@ -111,7 +111,7 @@
           <StepPanels>
             <StepPanel :value="steps[0].key">
               <div class="gr__stage-body">
-                <Message v-if="failureStage === 'generate'" severity="error" :closable="false" name="gr-failed" :class="{ gr__located: failureLocated('generate') }"><span>{{ failureMessage }}</span><details v-if="failureDetail" class="gr__failure-detail" name="gr-failure-detail"><summary>{{ $t('generation.gr_failure_detail') }}</summary><pre>{{ failureDetail }}</pre><PrimeButton :label="$t('generation.gr_failure_copy')" icon="pi pi-copy" size="small" severity="secondary" text name="gr-failure-copy" @click="copyFailure" /></details></Message>
+                <Message v-if="failureStage === 'generate'" severity="error" :closable="false" name="gr-failed" :class="{ gr__located: failureLocated('generate') }"><span>{{ failureMessage }}</span><details v-if="failureDetail" class="gr__failure-detail" name="gr-failure-detail"><summary>{{ $t('generation.gr_failure_detail') }}</summary><pre>{{ failureDetail }}</pre><PrimeButton :label="$t('generation.gr_failure_copy')" icon="pi pi-copy" size="small" severity="secondary" text name="gr-failure-copy" @click="copyFailure" /></details><div class="gr__report"><PrimeButton :label="$t('quick.report_problem')" icon="pi pi-exclamation-circle" size="small" severity="secondary" outlined name="gr-report" @click="reportProblem" /></div></Message>
                 <GenerationFlow v-if="showFlow" :messages="generateMessages" :status="flowStatus" :selected="selectedIn('generate')" @locate="locate('generate', $event)" />
                 <p v-if="running && !generateMessages.length" class="gr__state">
                   <i class="pi pi-spin pi-spinner" aria-hidden="true" /> {{ $t('generation.starting') }}
@@ -132,7 +132,7 @@
 
             <StepPanel :value="steps[1].key">
               <div class="gr__stage-body">
-                <Message v-if="failureStage === 'deploy'" severity="error" :closable="false" name="gr-deploy-failed" :class="{ gr__located: failureLocated('deploy') }"><span>{{ failureMessage }}</span><details v-if="failureDetail" class="gr__failure-detail"><summary>{{ $t('generation.gr_failure_detail') }}</summary><pre>{{ failureDetail }}</pre><PrimeButton :label="$t('generation.gr_failure_copy')" icon="pi pi-copy" size="small" severity="secondary" text @click="copyFailure" /></details></Message>
+                <Message v-if="failureStage === 'deploy'" severity="error" :closable="false" name="gr-deploy-failed" :class="{ gr__located: failureLocated('deploy') }"><span>{{ failureMessage }}</span><details v-if="failureDetail" class="gr__failure-detail"><summary>{{ $t('generation.gr_failure_detail') }}</summary><pre>{{ failureDetail }}</pre><PrimeButton :label="$t('generation.gr_failure_copy')" icon="pi pi-copy" size="small" severity="secondary" text @click="copyFailure" /></details><div class="gr__report"><PrimeButton :label="$t('quick.report_problem')" icon="pi pi-exclamation-circle" size="small" severity="secondary" outlined name="gr-report" @click="reportProblem" /></div></Message>
                 <CommitFlow v-if="commitBegun" :messages="messages" :status="flowStatus" :selected="selectedIn('deploy')" @locate="locate('deploy', $event)" />
                 <StepSection
                   v-if="deployMessages.length"
@@ -342,6 +342,7 @@
 </template>
 
 <script>
+import { setIssueDraft } from 'src/stores/issueDraft'
 import Dialog from 'primevue/dialog';
 import Button from 'primevue/button';
 import Message from 'primevue/message';
@@ -647,6 +648,17 @@ export default {
     this.stopPolling();
   },
   methods: {
+    reportProblem() {
+      const { productId, toVersion, name } = this.current;
+      const errors = this.messages.filter((m) => m.type === 'error').map((m) => this.$t(m.message, m.params ?? []));
+      const detail = [...new Set([this.failureMessage, ...errors, this.failureDetail].filter(Boolean))].join('\n\n').slice(-6000);
+      setIssueDraft({
+        title: this.$t('quick.report_title', { version: toVersion }),
+        description: `${name ?? ''} v${toVersion}\n\n\`\`\`\n${detail}\n\`\`\``,
+      });
+      this.$emit('update:visible', false);
+      this.$router.push({ path: `/products/${productId}`, query: { tab: 'issues', issue: 'new' } });
+    },
     copyFailure() {
       const text = [this.failureMessage, this.failureDetail].filter(Boolean).join('\n');
       return navigator.clipboard?.writeText(text);
@@ -902,6 +914,7 @@ export default {
 </script>
 
 <style scoped lang="scss">
+.gr__report { margin-top: 6px; }
 .gr__failure-detail {
   margin-top: 6px;
   summary { cursor: pointer; font-size: 0.85rem; }

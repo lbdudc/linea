@@ -17,14 +17,15 @@ const props = defineProps({
   meta: { type: Object, required: true },
   issue: { type: Object, default: null },
   saving: { type: Boolean, default: false },
+  initial: { type: Object, default: null },
 })
 const emit = defineEmits(['save', 'cancel'])
 const t = useT()
 
 const caps = computed(() => props.meta.capabilities.issues)
 const hasSide = computed(() => caps.value.assignees || caps.value.labels || caps.value.milestones)
-const title = ref(props.issue?.title ?? '')
-const description = ref(props.issue?.description ?? '')
+const title = ref(props.issue?.title ?? props.initial?.title ?? '')
+const description = ref(props.issue?.description ?? props.initial?.description ?? '')
 const labels = ref([...(props.issue?.labels ?? [])])
 const assignees = ref([...(props.issue?.assignees ?? [])])
 const milestone = ref(props.issue?.milestone ?? null)
