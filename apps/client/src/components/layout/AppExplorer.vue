@@ -175,6 +175,7 @@ const context = computed(() => {
     const onModules = route.path.endsWith('/modules')
     const onMetamodels = route.path.endsWith('/metamodels')
     const items = [
+      { key: 'overview', icon: 'pi-home', labelKey: 'labels.overview', path: `${base}?tab=overview` },
       { key: 'products', icon: 'pi-box', labelKey: 'modules.tab_products', path: `${base}?tab=products`, badge: tree.value.find((l) => l.key === `line:${id}`)?.total },
       ...modelTabs(id, line, onModules ? 'modules' : null),
       { key: 'mrs', icon: 'pi-share-alt', labelKey: 'mrs.tab', path: `${base}?tab=mrs` },

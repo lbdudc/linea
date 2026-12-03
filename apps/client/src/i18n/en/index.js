@@ -1,6 +1,9 @@
 
 export default {
   quick: {
+    no_description: 'No description.',
+    owners: 'Owners',
+    failing: 'Failing products',
     open: 'Open',
     generation: 'Go to generation',
     open_host: 'Open in git host',

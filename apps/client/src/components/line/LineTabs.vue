@@ -21,6 +21,7 @@ const router = useRouter()
 const { line, own, failing } = useLineProducts(() => props.id)
 
 const tabs = computed(() => [
+  { key: 'overview', labelKey: 'labels.overview', path: `/lines/${props.id}?tab=overview` },
   { key: 'products', labelKey: 'modules.tab_products', path: `/lines/${props.id}?tab=products`, count: line.value ? own.value.length : null, alert: failing.value > 0 },
   ...modelTabs(props.id, line.value, props.active).map(({ key, labelKey, path }) => ({ key, labelKey, path })),
   // what enabled plugins add to a line (`line.tabs`): their `when` sees the line, so a tab can be for some kinds only

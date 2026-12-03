@@ -18,6 +18,7 @@ import { offerRollbackUndo } from 'src/composables/useRollbackUndo';
 import { healthOf, healthMap, conflictsMap, deploymentsMap, ensureStatusesFor, ensureDeployments, invalidateDeployments } from 'src/composables/usePortfolio'
 import { slotItems } from 'src/plugins/registry'
 import { pluginTabKey } from 'src/plugins/lineTabs'
+import LineOverview from 'components/line/LineOverview.vue'
 import LineShell from 'components/line/LineShell.vue'
 import LineCicd from 'components/line/LineCicd.vue'
 import LineVersions from 'components/line/LineVersions.vue'
@@ -38,6 +39,7 @@ export default {
     GeneratePreviewDialog,
     GenerationResultDialog,
     LineShell,
+    LineOverview,
     LineCicd,
     LineVersions,
     IssuesPanel,
@@ -71,6 +73,7 @@ export default {
       const wanted = String(this.$route?.query?.tab ?? '')
       // `activity` was the tab of both things
       if (this.pluginTab(wanted)) return wanted
+      if (wanted === 'overview') return 'overview'
       return wanted === 'mrs' ? 'mrs' : wanted === 'issues' ? 'issues' : wanted === 'history' ? 'history' : wanted === 'deployments' || wanted === 'cicd' || wanted === 'activity' ? 'cicd' : 'products'
     },
     gitlabPath() {
@@ -437,6 +440,7 @@ export default {
 
     </template>
 
+    <LineOverview v-else-if="tab === 'overview'" :id="id" :line="lineData" />
     <component :is="pluginTab(tab).component" v-else-if="pluginTab(tab)" :line-id="id" :line="lineData" />
     <MergeRequestsPanel v-else-if="tab === 'mrs'" kind="line" :id="id" />
     <IssuesPanel v-else-if="tab === 'issues'" kind="line" :id="id" />
