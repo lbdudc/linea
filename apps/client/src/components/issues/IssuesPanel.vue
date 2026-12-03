@@ -8,7 +8,7 @@ import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'
 import Skeleton from 'primevue/skeleton'
 import issueService from 'src/services/issueService'
-import { takeIssueDraft } from 'src/stores/issueDraft'
+import { issueDraft, takeIssueDraft } from 'src/stores/issueDraft'
 import { notify, errorMessage } from 'src/composables/useNotify'
 import { useT } from 'src/composables/useT'
 import { relativeShort } from 'src/utils/relativeTime'
@@ -50,7 +50,15 @@ const view = computed(() => {
   if (wanted === 'new') return { name: 'new' }
   return /^\d+$/.test(wanted) ? { name: 'detail', number: Number(wanted) } : { name: 'list' }
 })
-watch(() => view.value.name, (name) => { draft.value = name === 'new' ? takeIssueDraft() : null }, { immediate: true })
+const formKey = ref(0)
+watch(() => [view.value.name, String(props.id), issueDraft.value], ([name, id], previous) => {
+  if (name !== 'new' || (previous && previous[1] !== id)) draft.value = null
+  if (name !== 'new') return
+  const taken = takeIssueDraft(id)
+  if (!taken) return
+  draft.value = taken
+  formKey.value += 1
+}, { immediate: true })
 const open = (issue) => router.push({ query: { ...route.query, issue } })
 const back = () => {
   const { issue: _gone, ...rest } = route.query
@@ -130,7 +138,7 @@ const create = async (fields) => {
       <div class="issues__top">
         <PrimeButton text size="small" icon="pi pi-arrow-left" :label="$t('issues.back')" @click="back" />
       </div>
-      <IssueForm :meta="meta" :initial="draft" :saving="creating" @save="create" @cancel="back" />
+      <IssueForm :key="`${id}-${formKey}`" :meta="meta" :initial="draft" :saving="creating" @save="create" @cancel="back" />
     </div>
 
     <template v-else>

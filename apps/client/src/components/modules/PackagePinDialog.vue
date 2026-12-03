@@ -95,6 +95,10 @@ const analyse = async () => {
   }
 }
 
+watch(() => options.value[0], (newest) => {
+  if (target.value === null && newest) target.value = newest
+})
+
 const load = async () => {
   loading.value = true
   error.value = null

@@ -215,7 +215,9 @@ export default {
     if (keptHost) this.host = draft.host
     else if (draft?.host) this.selections = {}
     await this.loadNamespaces()
-    if (keptHost && this.namespaceOptions.some((o) => o.id === draft.parentNamespaceId)) this.parentNamespaceId = draft.parentNamespaceId
+    if (!keptHost || this.host !== draft.host) return
+    if (draft.parentNamespaceId === null && !this.namespaceRequired) this.parentNamespaceId = null
+    else if (this.namespaceOptions.some((o) => o.id === draft.parentNamespaceId)) this.parentNamespaceId = draft.parentNamespaceId
   },
   methods: {
     hostName,

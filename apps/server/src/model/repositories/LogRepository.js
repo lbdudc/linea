@@ -64,11 +64,12 @@ export default class LogRepository extends MongooseRepository {
         const logs = await this.model.find({ productId }).sort({ createdAt: 1 }).populate('userId', 'username').lean();
         const details = {};
         for (const log of logs) {
+            if (log.message === 'log.checking_selection') delete details[log.version];
             const entry = (details[log.version] ??= { startedAt: log.createdAt });
             entry.durationMs = new Date(log.createdAt) - new Date(entry.startedAt);
             entry.endedAt = log.createdAt;
             if (log.userId?.username) entry.author ??= log.userId.username;
-            if (log.lineVersion) entry.lineVersion = log.lineVersion;
+            if (log.lineVersion) entry.lineVersion ??= log.lineVersion;
             if (log.link) entry.link = log.link;
         }
         return details;

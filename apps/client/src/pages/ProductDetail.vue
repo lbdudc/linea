@@ -1792,7 +1792,8 @@ export default {
       this.historyLoading = true;
       try {
         this.historyVersions = await logService.findVersions({ id: this.id });
-        Promise.resolve().then(() => logService.findVersionDetails({ id: this.id })).then((found) => { this.versionDetails = found ?? {}; }).catch(() => {});
+        const asked = this.id;
+        Promise.resolve().then(() => logService.findVersionDetails({ id: asked })).then((found) => { if (asked === this.id) this.versionDetails = found ?? {}; }).catch(() => {});
         this.historyLoaded = true;
         // the pipeline each version had: best effort, the history does not wait for it
         if (this.pipelinesWanted) this.loadVersionPipelines();

@@ -653,6 +653,7 @@ export default {
       const errors = this.messages.filter((m) => m.type === 'error').map((m) => this.$t(m.message, m.params ?? []));
       const detail = [...new Set([this.failureMessage, ...errors, this.failureDetail].filter(Boolean))].join('\n\n').slice(-6000);
       setIssueDraft({
+        id: productId,
         title: this.$t('quick.report_title', { version: toVersion }),
         description: `${name ?? ''} v${toVersion}\n\n\`\`\`\n${detail}\n\`\`\``,
       });
