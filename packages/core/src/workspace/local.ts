@@ -141,9 +141,12 @@ export function listLocalProducts(lineDir: string): ProductsIndexEntry[] {
 }
 
 const SPEC_REL_PATH = path.join('.linea', 'spec.json')
+const DRAFT_REL_PATH = path.join('.linea', 'spec.draft.json')
 
 export function readLocalProductSpec(productDir: string): ProductSpec {
-  const specPath = path.join(productDir, SPEC_REL_PATH)
+  // a product LINEA has not generated yet only has its draft, which is what the first generation is made from
+  const specPath = [SPEC_REL_PATH, DRAFT_REL_PATH].map((file) => path.join(productDir, file)).find((file) => fs.existsSync(file))
+    ?? path.join(productDir, SPEC_REL_PATH)
   let raw: string
   try {
     raw = readTextFile({ filePath: specPath })
