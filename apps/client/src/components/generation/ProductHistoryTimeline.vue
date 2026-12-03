@@ -6,6 +6,7 @@ import ProgressSpinner from 'primevue/progressspinner'
 import Tooltip from 'primevue/tooltip'
 import GenerationLogList from 'src/components/generation/GenerationLogList.vue'
 import SyncRunRow from 'src/components/generation/SyncRunRow.vue'
+import { formatDate } from 'src/services/utils'
 import { pipelineColorVar, pipelineWord } from 'src/utils/pipelineStatus'
 
 /**
@@ -24,6 +25,7 @@ const props = defineProps({
   from: { type: String, default: null },
   to: { type: String, default: null },
   versionPipelines: { type: Object, default: () => ({}) },
+  details: { type: Object, default: () => ({}) },
   expandedVersion: { type: String, default: null },
   logs: { type: Object, default: () => ({}) },
   logsLoading: { type: Object, default: () => ({}) },
@@ -35,6 +37,9 @@ const props = defineProps({
 const emit = defineEmits(['update:from', 'update:to', 'compare', 'toggle', 'open-deployment', 'open-menu', 'export-spec', 'export-zip', 'restore'])
 
 const vTooltip = Tooltip
+
+const dateOf = (value) => formatDate(value)
+const durationOf = (ms) => (ms < 60000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s`)
 
 // Newest first: a sync belongs to the version the product had when it ran, so it goes just above that version (after the next one).
 const syncsAbove = computed(() => {
@@ -171,6 +176,15 @@ const showSyncs = computed(() => props.filter !== 'versions')
         </div>
       </div>
 
+      <p v-if="details[version]" class="timeline-item__meta" :name="`version-meta-${version}`">
+        <span>{{ dateOf(details[version].startedAt) }}</span>
+        <span v-if="details[version].author">{{ details[version].author }}</span>
+        <span v-if="details[version].lineVersion">SPL v{{ details[version].lineVersion }}</span>
+        <span v-if="details[version].durationMs">{{ durationOf(details[version].durationMs) }}</span>
+        <a v-if="details[version].link" :href="details[version].link" target="_blank" rel="noopener">{{ $t('quick.merge_request') }}</a>
+        <a v-if="versionPipelines[version]?.webUrl" :href="versionPipelines[version].webUrl" target="_blank" rel="noopener">{{ $t('quick.pipeline') }}</a>
+      </p>
+
       <transition name="slide-down">
         <div v-if="expandedVersion === version && logs[version]" class="timeline-item__logs">
           <div class="timeline-item__logs-list">
@@ -218,6 +232,15 @@ const showSyncs = computed(() => props.filter !== 'versions')
 }
 
 .timeline-sync { margin: 0 0 0 24px; }
+
+.timeline-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: -6px 0 6px 8px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
 
 .history-timeline {
   padding: 8px 0;

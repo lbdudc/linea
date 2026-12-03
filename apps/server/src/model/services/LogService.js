@@ -32,6 +32,7 @@ export default class LogService {
         productName: product.spec.basicData.name,
         lineId: product.lineId,
         lineName: line?.name,
+        lineVersion: line?.version,
       });
   
       await this.logRepository.save(log, { session });
@@ -45,6 +46,13 @@ export default class LogService {
     }
   }
   
+  findVersionDetails = async ({ userId, id }) => {
+    const product = await this.productRepository.findById(id);
+    if (!product) throw new ProductNotFoundError();
+    await this.permissionChecker.checkUserExistsAndHasPrivileges({ userId, repoId: product.repo.id, accessLevel: ACCESS.REPORTER, host: hostOf(product) });
+    return this.logRepository.findVersionDetails(product._id);
+  }
+
   find = async ({ userId, id, version }) => {
     const product = await this.productRepository.findById(id);
     if (!product) throw new ProductNotFoundError();

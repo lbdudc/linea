@@ -20,6 +20,10 @@ const logSchema = new mongoose.Schema({
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Line'
     },
+    lineVersion: {
+      type: String,
+      required: false
+    },
     lineName: {
       type: String,
       required: false

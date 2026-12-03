@@ -742,6 +742,7 @@
           v-model:from="compareFrom"
           v-model:to="compareTo"
           :versions="historyVersions"
+          :details="versionDetails"
           :options="compareOptions"
           :version-pipelines="versionPipelines"
           :expanded-version="expandedVersion"
@@ -1133,6 +1134,7 @@ export default {
       healthData: null,
       healthLoading: false,
       historyVersions: [],
+      versionDetails: {},
       historyLoading: false,
       historyLoaded: false,
       historyLogs: {},
@@ -1641,6 +1643,7 @@ export default {
       this.lineAskedFor = null;
       this.healthData = null;
       this.historyVersions = [];
+      this.versionDetails = {};
       this.historyLoaded = false;
       this.historyLogs = {};
       this.historyLogsLoading = {};
@@ -1789,6 +1792,7 @@ export default {
       this.historyLoading = true;
       try {
         this.historyVersions = await logService.findVersions({ id: this.id });
+        Promise.resolve().then(() => logService.findVersionDetails({ id: this.id })).then((found) => { this.versionDetails = found ?? {}; }).catch(() => {});
         this.historyLoaded = true;
         // the pipeline each version had: best effort, the history does not wait for it
         if (this.pipelinesWanted) this.loadVersionPipelines();

@@ -9,6 +9,10 @@ export default {
     return (await api.get(`/logs/${id}/versions`)).data;
   },
 
+  async findVersionDetails({ id }) {
+    return (await api.get(`/logs/${id}/version-details`)).data;
+  },
+
   async getMetrics() {
     return (await api.get('/logs/metrics')).data;
   },

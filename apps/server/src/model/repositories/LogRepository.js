@@ -60,6 +60,20 @@ export default class LogRepository extends MongooseRepository {
         ])).map((r) => r.version);
     }
 
+    async findVersionDetails(productId) {
+        const logs = await this.model.find({ productId }).sort({ createdAt: 1 }).populate('userId', 'username').lean();
+        const details = {};
+        for (const log of logs) {
+            const entry = (details[log.version] ??= { startedAt: log.createdAt });
+            entry.durationMs = new Date(log.createdAt) - new Date(entry.startedAt);
+            entry.endedAt = log.createdAt;
+            if (log.userId?.username) entry.author ??= log.userId.username;
+            if (log.lineVersion) entry.lineVersion = log.lineVersion;
+            if (log.link) entry.link = log.link;
+        }
+        return details;
+    }
+
     async findLastOutcomeByProductIds(productIds) {
         const results = await this.model.aggregate([
             { $match: { productId: { $in: toObjectIds(productIds) } } },

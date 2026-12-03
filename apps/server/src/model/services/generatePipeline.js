@@ -461,6 +461,7 @@ export async function mergeUpdateBranch({ token: given, product, newVersion, log
     await log({
       version: newVersion, type: 'success', message: 'log.merged_merge_request',
       params: [properties.git.baseBranch, properties.git.defaultBranch],
+      link: updateMergeRequest.webUrl,
     });
   }
 

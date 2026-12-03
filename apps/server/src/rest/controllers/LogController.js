@@ -20,6 +20,10 @@ export default class LogController {
     res.status(200).send(log);
   });
 
+  findVersionDetails = asyncHandler(async (req, res) => {
+    res.status(200).send(await this.logService.findVersionDetails({ userId: req.userId, ...req.params }));
+  });
+
   findVersions = asyncHandler(async (req, res) => {
     const versions = await this.logService.findVersions({userId: req.userId, ...req.params});
     res.status(200).send(versions);
