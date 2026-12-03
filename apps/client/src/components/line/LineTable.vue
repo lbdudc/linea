@@ -69,17 +69,17 @@ export default {
     columns() {
       const t = (key) => this.$t(key)
       return [
-        { key: 'name', header: t('labels.name') },
+        { key: 'name', header: t('labels.name'), sortable: true },
         { key: 'kind', header: t('modules.line_kind'), class: 'col-wide' },
-        { key: 'version', header: t('labels.version'), class: 'col-wide' },
+        { key: 'version', header: t('labels.version'), class: 'col-wide', sortable: true },
         { key: 'models', header: t('labels.models'), class: 'col-wide' },
-        { key: 'productCount', header: t('labels.products'), class: 'col-xs' },
-        { key: 'health', header: t('labels.health') },
+        { key: 'productCount', header: t('labels.products'), class: 'col-xs', sortable: true },
+        { key: 'health', field: 'issues', header: t('labels.health'), sortable: true },
         this.isDashboard
-          ? { key: 'syncDays', header: t('labels.last_sync_short'), class: 'col-xs' }
-          : { key: 'mrCount', header: t('labels.mrs'), class: 'col-wide' },
+          ? { key: 'syncDays', header: t('labels.last_sync_short'), class: 'col-xs', sortable: true }
+          : { key: 'mrCount', header: t('quick.merge_requests'), class: 'col-wide', sortable: true },
         ...(this.isDashboard ? [] : [
-          { key: 'createdAt', header: t('labels.created'), class: 'col-wide col-xs' },
+          { key: 'createdAt', field: 'createdAtRaw', header: t('labels.created'), class: 'col-wide col-xs', sortable: true },
           { key: 'repository', header: '', class: 'col-actions' },
         ]),
       ]
@@ -490,6 +490,7 @@ export default {
 </template>
 
 <style scoped lang="scss">
+.lines-table :deep(th) { white-space: nowrap; }
 .lines-table__first-product { padding-inline: 6px; font-size: 0.75rem; white-space: nowrap; }
 
 .lines-table {

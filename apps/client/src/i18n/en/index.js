@@ -1,5 +1,18 @@
 
 export default {
+  quick: {
+    password_policy: 'At least {n} characters.',
+    confirm_password: 'Confirm new password',
+    password_mismatch: 'The passwords do not match.',
+    merge_requests: 'Merge requests',
+    merge_request: 'Merge request',
+    pipeline: 'Pipeline',
+    update_available: 'Update: v{version}',
+    report_problem: 'Report a problem',
+    report_title: 'Generation of v{version} failed',
+    draft_restored: 'Draft restored.',
+    draft_discard: 'Discard',
+  },
   changelog: {
     title: "What it brings",
     show: "What it brings",

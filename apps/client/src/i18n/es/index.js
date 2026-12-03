@@ -1,5 +1,18 @@
 
 export default {
+  quick: {
+    password_policy: 'Al menos {n} caracteres.',
+    confirm_password: 'Confirma la nueva contraseña',
+    password_mismatch: 'Las contraseñas no coinciden.',
+    merge_requests: 'Merge requests',
+    merge_request: 'Merge request',
+    pipeline: 'Pipeline',
+    update_available: 'Actualización: v{version}',
+    report_problem: 'Informar del problema',
+    report_title: 'Falló la generación de v{version}',
+    draft_restored: 'Borrador recuperado.',
+    draft_discard: 'Descartar',
+  },
   changelog: {
     title: "Qué trae",
     show: "Qué trae",
