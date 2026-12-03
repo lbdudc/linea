@@ -4,7 +4,7 @@ import bcrypt from 'bcrypt';
 import { AlreadyExistentUserError, IncorrectCredentialsError, UserNotFoundError } from '../errors/errors.js';
 import { enabledHosts, getGitProvider, getLocalProvider, gitConfig, hostDescriptor, hostSettings, hostTerms, primaryHost } from '../git/index.js';
 import { GitHostNotLinkedError, activeHostOf, hostOf, hostsOf, onHost, setIdentity, tokenFor, usernameOn } from '../git/hosts.js';
-import { hashPassword, isValidUsername, passwordProblem } from '../git/localAccounts.js';
+import { hashPassword, isValidUsername, minPasswordLength, passwordProblem } from '../git/localAccounts.js';
 import { localTokenOf } from '../git/localToken.js';
 import { clearGitTokenCache } from '../../rest/common/auth.js';
 import Line from '../entities/line.js';
@@ -499,7 +499,7 @@ export default class UserService {
         return []; // on, but not set up yet (no address): it has no button
       }
     });
-    return { hosts, primary: hosts.find((entry) => entry.id === primaryHost())?.id ?? hosts[0]?.id ?? primaryHost() };
+    return { hosts, primary: hosts.find((entry) => entry.id === primaryHost())?.id ?? hosts[0]?.id ?? primaryHost(), minPasswordLength: minPasswordLength() };
   }
 }
 

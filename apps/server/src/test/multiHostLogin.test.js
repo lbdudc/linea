@@ -48,7 +48,7 @@ test('the login page is told every host that is on, and which is the primary one
   expect(config.hosts[1]).toMatchObject({ clientId: 'github-client', authorizeUrl: 'http://github/authorize', scope: 'repo', defaultNamespace: 'account:acme' });
   expect(config.hosts[0].defaultNamespace).toBeNull(); // the scope the client was missing
   expect(config.primary).toBe('gitlab');
-  expect(Object.keys(config).sort()).toEqual(['hosts', 'primary']); // nothing of the primary host is repeated at the top
+  expect(Object.keys(config).sort()).toEqual(['hosts', 'minPasswordLength', 'primary']); // nothing of the primary host is repeated at the top
 });
 
 test('signing in with another host makes a user of that host', async () => {

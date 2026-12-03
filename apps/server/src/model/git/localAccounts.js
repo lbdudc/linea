@@ -13,10 +13,12 @@ export const MIN_PASSWORD_LENGTH = 8;
 // bcrypt reads 72 bytes and ignores the rest: a longer password would be a shorter one that looks long
 export const MAX_PASSWORD_BYTES = 72;
 
+export const minPasswordLength = () => Math.max(MIN_PASSWORD_LENGTH, instance('minPasswordLength'));
+
 /** What is wrong with a password for a local account, or null. */
 export const passwordProblem = (password) => {
   const text = String(password ?? '');
-  const least = Math.max(MIN_PASSWORD_LENGTH, instance('minPasswordLength'));
+  const least = minPasswordLength();
   if (text.length < least) return `A password has at least ${least} characters.`;
   if (Buffer.byteLength(text) > MAX_PASSWORD_BYTES) return `A password has at most ${MAX_PASSWORD_BYTES} bytes.`;
   return null;
