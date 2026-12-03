@@ -1,4 +1,4 @@
-import { test, expect, beforeAll, beforeEach, afterEach, afterAll, describe } from 'vitest';
+import { test, expect, vi, beforeAll, beforeEach, afterEach, afterAll, describe } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import User from '../model/entities/user.js';
@@ -80,7 +80,7 @@ describe('sessions', () => {
     expect((await request(app).delete(`/api/users/${ana._id}/sessions`).set('Authorization', `Bearer ${rootToken}`)).status).toBe(204);
     expect((await request(app).get('/api/users/me/sessions').set('Authorization', `Bearer ${anaToken}`)).status).toBe(401);
     // the entry is written once the answer has been sent
-    await expect.poll(() => auditActions(app, rootToken)).toContain('user.sign-out-everywhere');
+    await vi.waitFor(async () => expect(await auditActions(app, rootToken)).toContain('user.sign-out-everywhere'));
   });
 });
 
