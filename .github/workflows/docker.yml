@@ -1,9 +1,10 @@
 name: Docker
 
 # Publishes the images of the server and the client to the GitHub Container Registry on a version tag (v1.2.3), for amd64 and arm64:
-#   ghcr.io/lbdudc/linea-server   ghcr.io/lbdudc/linea-client
+#   ghcr.io/lbdudc/linea-server   ghcr.io/lbdudc/linea-client   ghcr.io/lbdudc/linea-plugin-runner
 # They carry the official plugins (lbdudc/linea-plugins) and the metamodels (lbdudc/linea-metamodels) at the tag's moment.
-# Docker Hub: set DOCKERHUB_USERNAME / DOCKERHUB_TOKEN to push there too.
+# Docker Hub too: variable DOCKERHUB_ENABLED=true, secrets DOCKERHUB_USERNAME / DOCKERHUB_TOKEN. The namespace is `rotkiv93`
+# unless the variable DOCKERHUB_NAMESPACE says otherwise. The repository pages there are written from deploy/dockerhub/<image>.md.
 
 on:
   push:
@@ -17,6 +18,7 @@ permissions:
 env:
   REGISTRY: ghcr.io
   OWNER: lbdudc
+  DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE || 'rotkiv93' }}
 
 jobs:
   image:
@@ -25,14 +27,19 @@ jobs:
       matrix:
         include:
           - name: linea-server
+            description: 'LINEA server: software product line management (API, git host, generation)'
             file: apps/server/Dockerfile
             contexts: |
               plugins=_deps/linea-plugins
               metamodels=_deps/linea-metamodels
           - name: linea-client
+            description: 'LINEA web client: the interface for software product lines'
             file: apps/client/Dockerfile
             contexts: |
               plugins=_deps/linea-plugins
+          - name: linea-plugin-runner
+            description: 'LINEA plugin runner: starts and stops the services of the plugins'
+            file: deploy/plugin-runner/Dockerfile
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -60,7 +67,11 @@ jobs:
         with:
           images: |
             ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ matrix.name }}
-            ${{ vars.DOCKERHUB_ENABLED == 'true' && format('{0}/{1}', env.OWNER, matrix.name) || '' }}
+            ${{ vars.DOCKERHUB_ENABLED == 'true' && format('{0}/{1}', env.DOCKERHUB_NAMESPACE, matrix.name) || '' }}
+          labels: |
+            org.opencontainers.image.title=${{ matrix.name }}
+            org.opencontainers.image.vendor=Laboratorio de Bases de Datos (LBD), Universidade da Coruña
+            org.opencontainers.image.licenses=Apache-2.0
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -76,3 +87,14 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,scope=${{ matrix.name }},mode=max
+      # the token needs "Read, Write, Delete" for this one; a failure here does not undo the push
+      - name: Docker Hub overview
+        if: ${{ vars.DOCKERHUB_ENABLED == 'true' }}
+        continue-on-error: true
+        uses: peter-evans/dockerhub-description@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ env.DOCKERHUB_NAMESPACE }}/${{ matrix.name }}
+          short-description: ${{ matrix.description }}
+          readme-filepath: deploy/dockerhub/${{ matrix.name }}.md

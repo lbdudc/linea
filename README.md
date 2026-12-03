@@ -1,6 +1,7 @@
 # LINEA
 
 [![CI](https://github.com/lbdudc/linea/actions/workflows/ci.yml/badge.svg)](https://github.com/lbdudc/linea/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/lbdudc/linea?sort=semver)](https://github.com/lbdudc/linea/releases/latest)
 [![npm](https://img.shields.io/npm/v/@lbdudc/linea-cli?label=%40lbdudc%2Flinea-cli)](https://www.npmjs.com/package/@lbdudc/linea-cli)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
@@ -29,6 +30,7 @@ two public images, for amd64 and arm64:
 |---|---|
 | `ghcr.io/lbdudc/linea-server` | API, git host, generation; carries the official plugins and the metamodels |
 | `ghcr.io/lbdudc/linea-client` | the web interface (built with the plugins' client code) |
+| `ghcr.io/lbdudc/linea-plugin-runner` | optional: starts the plugins' services (profile `plugins`) |
 
 Tags are the release versions (`0.2.0`, `0.2`, `latest`; [all releases](https://github.com/lbdudc/linea/releases)); pin one with `LINEA_VERSION=0.2.0 ./install.sh` or in `deploy/.env`. To update: `docker compose pull && docker compose up -d`.
 
@@ -87,7 +89,7 @@ their repository.
 ## Release
 
 Create a **GitHub Release** with a tag `vX.Y.Z`: that tag is the version of every package. The *Release* workflow publishes the five npm packages (npm
-trusted publishing, no token) and adds every commit since the previous tag to the release notes; the *Docker* workflow publishes the two images. A tag like
+trusted publishing, no token) and adds every commit since the previous tag to the release notes; the *Docker* workflow publishes the images. A tag like
 `v1.2.3-rc.1` is a prerelease and goes to the `next` dist-tag. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
