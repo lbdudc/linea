@@ -30,8 +30,12 @@ const load = async () => {
   if (asked !== props.id) return
   modules.value = packages.value?.packages?.filter((p) => p.kind === 'module') ?? []
   const items = (result) => (result.status === 'fulfilled' ? result.value?.items ?? result.value : null)
-  openRequests.value = items(requests)?.length ?? null
-  openIssues.value = items(issues)?.length ?? null
+  const count = (result) => {
+    const found = items(result)
+    return found ? `${found.length}${result.value.hasMore ? '+' : ''}` : null
+  }
+  openRequests.value = count(requests)
+  openIssues.value = count(issues)
 }
 onMounted(load)
 watch(() => props.id, load)
