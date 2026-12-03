@@ -3,6 +3,9 @@ import { requireAdmin } from '../common/auth.js';
 import { asyncHandler } from '../common/asyncHandler.js';
 import { describeGitHosts, saveGitHost, setPrimaryHost } from '../../model/git/index.js';
 import { pluginHost } from '../../plugins/index.js';
+import { listAccounts } from '../../config/adminConfig.js';
+import { Container } from 'typedi';
+import UserService from '../../model/services/UserService.js';
 import { planImport, applyImport, describePlan, rollbackImport } from '../../config/importConfig.js';
 import { rememberImport, listImports, findImport } from '../../config/importHistory.js';
 import mongoose from 'mongoose';
@@ -33,6 +36,7 @@ const applier = () => ({
   pluginInstall: (id) => pluginHost.install(id),
   pluginSettings: (id, patch) => pluginHost.saveSettings(id, patch),
   pluginEnabled: (id, enabled) => pluginHost.setEnabled(id, enabled),
+  admin: (userId, admin) => Container.get(UserService).setAdmin({ userId, admin }),
 });
 
 // a linea.config.yml to bring in: without `apply` it only says what would change; with it, each change is made (and one that fails does not stop the rest)
@@ -44,6 +48,7 @@ settingsRouter.post('/import', requireAdmin, asyncHandler(async (req, res) => {
       gitHosts: async () => describeGitHosts(),
       plugins: () => pluginHost.list(),
       pluginSettings: (id) => pluginHost.getSettings(id),
+      accounts: listAccounts,
     },
   }).catch((error) => { throw Object.assign(error, { status: 400, code: 'INSTANCE_SETTINGS' }); });
   if (req.body?.apply !== true) return res.json({ ...describePlan(plan), applied: null });

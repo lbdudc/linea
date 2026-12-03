@@ -4,6 +4,7 @@ import { asyncHandler } from '../common/asyncHandler.js';
 import { pluginHost } from '../../plugins/index.js';
 import { exportGitHosts } from '../../model/git/index.js';
 import { exportInstance } from '../../config/instanceSettings.js';
+import { exportAdmins } from '../../config/adminConfig.js';
 import { audited } from '../../model/audit.js';
 
 const pluginRouter = express.Router();
@@ -59,7 +60,7 @@ pluginRouter.delete('/:id', ...change('uninstall', (id) => pluginHost.uninstall(
 
 // what an admin chose, as a linea.config.yml to keep (so the deployment survives a wiped database)
 pluginRouter.get('/config.yml', requireAdmin, asyncHandler(async (req, res) => {
-  res.type('text/yaml').send(await pluginHost.exportConfig({ gitHosts: exportGitHosts(), instance: exportInstance() }));
+  res.type('text/yaml').send(await pluginHost.exportConfig({ gitHosts: exportGitHosts(), instance: exportInstance(), admins: await exportAdmins() }));
 }));
 
 // the settings of a plugin (admin only; `settings` is a reserved path, so a plugin cannot serve its own)

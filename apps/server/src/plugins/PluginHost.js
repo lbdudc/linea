@@ -528,7 +528,7 @@ export class PluginHost {
   }
 
   /** The plugins and settings an admin chose, as the content of a `linea.config.yml` (secrets as `${PLUGIN_KEY}` placeholders). */
-  async exportConfig({ gitHosts, instance } = {}) {
+  async exportConfig({ gitHosts, instance, admins } = {}) {
     await this.#refresh();
     const plugins = this.#catalog.filter((plugin) => this.#records.get(plugin.id)?.installed).map((plugin) => {
       const { values, meta } = this.#resolved(plugin);
@@ -540,7 +540,7 @@ export class PluginHost {
       }
       return { id: plugin.id, installed: true, enabled: this.isEnabled(plugin.id), settings };
     });
-    return toConfigYaml({ plugins, gitHosts, instance });
+    return toConfigYaml({ plugins, gitHosts, instance, admins });
   }
 
   /** The schema, the resolved values (secrets masked) and where each came from: what the settings dialog shows. */

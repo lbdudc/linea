@@ -85,6 +85,17 @@ export const planImport = async ({ text, current, env = process.env }) => {
     if (summary.length) changes.push({ area: 'plugin', id, summary, rows, before: { plugin: { id, installed: plugin.installed, ...before } }, run: async (apply) => { for (const step of steps) await step(apply); } });
   }
 
+  const accounts = parsed.admins.length ? await current.accounts() : [];
+  for (const name of parsed.admins) {
+    const account = accounts.find((candidate) => candidate.name === name);
+    if (!account) { notes.push(`admins: ${name} has no account here, ignored`); continue; }
+    if (account.admin) continue;
+    changes.push({
+      area: 'admin', id: name, summary: ['administrator: false → true'], rows: [{ key: 'administrator', before: 'false', after: 'true' }],
+      before: { admin: { userId: account.id, admin: false } }, run: (apply) => apply.admin(account.id, true),
+    });
+  }
+
   return { changes, notes, warnings: parsed.warnings };
 };
 
@@ -118,6 +129,8 @@ export const rollbackImport = async (befores, apply) => {
       else if (before.gitHost) {
         const { enabled, settings } = before.gitHost.patch;
         await apply.gitHost(before.gitHost.kind, { ...(enabled === undefined ? {} : { enabled }), ...(settings ? { settings } : {}) });
+      } else if (before.admin) {
+        await apply.admin(before.admin.userId, before.admin.admin);
       } else if (before.plugin) {
         if (!before.plugin.installed) { results.push({ area, id, ok: false, error: 'the plugin stays installed' }); continue; }
         if (Object.keys(before.plugin.settings ?? {}).length) await apply.pluginSettings(before.plugin.id, before.plugin.settings);

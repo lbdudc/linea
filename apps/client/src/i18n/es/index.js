@@ -921,7 +921,7 @@ export default {
   backup: {
     import: "Traer un archivo de configuración",
     import_about: "Elige un linea.config.yml: antes te dice qué cambiaría aquí. Nunca quita nada, y los secretos escritos como ${VARIABLE} no se copian.",
-    areas: { instance: "Ajuste", "git-host": "Git host", plugin: "Plugin" },
+    areas: { admin: 'Administrador', instance: "Ajuste", "git-host": "Git host", plugin: "Plugin" },
     nothing_to_change: "Este archivo no cambia nada aquí.",
     apply: "Aplicar estos cambios",
     applied: "{n} cambio(s) hecho(s).",

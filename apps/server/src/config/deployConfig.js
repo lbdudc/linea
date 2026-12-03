@@ -64,6 +64,19 @@ const checkInstance = (block, warnings) => {
   return checked;
 };
 
+const checkAdmins = (block, warnings) => {
+  if (block === undefined || block === null) return [];
+  if (!Array.isArray(block)) {
+    warnings.push('admins: must be a list of host:username, ignored');
+    return [];
+  }
+  return block.filter((entry) => {
+    const valid = typeof entry === 'string' && /^[a-z]+:.+$/.test(entry);
+    if (!valid) warnings.push(`admins: ${JSON.stringify(entry)} is not host:username, ignored`);
+    return valid;
+  });
+};
+
 /**
  * What a deployment says in `linea.config.yml` (see `deploy/linea.config.example.yml`):
  *
@@ -106,12 +119,13 @@ export const parseDeployConfig = (text, { env = process.env, name = 'the file' }
   }
   const gitHosts = checkGitHosts(config.gitHosts, warnings);
   const instance = checkInstance(config.instance, warnings);
-  return { declared, gitHosts, instance, warnings, raw };
+  return { declared, gitHosts, instance, admins: checkAdmins(config.admins, warnings), warnings, raw };
 };
 
 /** The state of a host as a config file: what the Plugins view downloads. Secrets become `${VAR}` placeholders named after the setting. */
-export const toConfigYaml = ({ plugins, gitHosts = {}, instance = {} }) => {
+export const toConfigYaml = ({ plugins, gitHosts = {}, instance = {}, admins = [] }) => {
   const lines = [];
+  if (admins.length) lines.push('admins:', ...admins.map((entry) => `  - ${JSON.stringify(entry)}`), '');
   if (Object.keys(instance).length) {
     lines.push('instance:');
     for (const [key, value] of Object.entries(instance)) lines.push(`  ${key}: ${JSON.stringify(value)}`);
