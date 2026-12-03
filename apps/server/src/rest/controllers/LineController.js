@@ -11,6 +11,20 @@ export default class LineController {
   logRepository = Container.get(LogRepository);
   productService = Container.get(ProductService);
 
+  /**
+   * The products of a line. A product LINEA has not seen yet (an example, or one made on the git host) is only known once the host's
+   * products are listed, which nothing may have done: a line that looks empty is asked about there once more.
+   */
+  #productsOfLine = async ({ id, userId }) => {
+    const products = await this.lineService.findProductsByLineId({ id, userId });
+    if (products.length > 0) return products;
+    const found = await this.productService.findEnrolledProducts({ userId }).catch((error) => {
+      console.warn(`[lines] the products of the host could not be listed: ${error.message}`);
+      return [];
+    });
+    return found.some((product) => String(product.lineId) === String(id)) ? this.lineService.findProductsByLineId({ id, userId }) : products;
+  };
+
   createLine = asyncHandler(async (req, res) => {
     const line = await this.lineService.createLine({...req.body, userId: req.userId});
     res.status(200).send(line);
@@ -58,7 +72,7 @@ export default class LineController {
     const line = await this.lineService.findLineById({...req.params, userId: req.userId});
     const [members, products] = await Promise.all([
       this.lineService.findMembersByLineId({...req.params, userId: req.userId}),
-      this.lineService.findProductsByLineId({...req.params, userId: req.userId}),
+      this.#productsOfLine({ id: req.params.id, userId: req.userId }),
     ]);
     const lineDto = line.toObject();
     lineDto.members = members.map(member => ({
