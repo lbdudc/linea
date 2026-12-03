@@ -1,6 +1,9 @@
 
 export default {
   quick: {
+    show_table: 'Show as table',
+    show_chart: 'Show as chart',
+    period: 'Period',
     password_policy: 'At least {n} characters.',
     confirm_password: 'Confirm new password',
     password_mismatch: 'The passwords do not match.',

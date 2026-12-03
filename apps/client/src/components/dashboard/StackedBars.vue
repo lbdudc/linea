@@ -1,5 +1,6 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { useT } from 'src/composables/useT'
 
 // Bars stacked by outcome, with gridlines and a tooltip with the breakdown. The generations chart (days) and the monthly
 // trend (months) draw the same thing, so they share this.
@@ -20,6 +21,9 @@ const props = defineProps({
   rate: { type: Array, default: () => [] },
   rateLabel: { type: String, default: '' },
 })
+
+const t = useT()
+const asTable = ref(false)
 
 const rateSegments = computed(() => {
   const segments = []
@@ -65,7 +69,22 @@ const columns = computed(() => props.items.map((item, index) => {
 </script>
 
 <template>
-  <div class="bars">
+  <div class="bars-view">
+  <button type="button" class="bars-view__toggle" name="bars-table-toggle" :aria-pressed="asTable" @click="asTable = !asTable">
+    <i :class="asTable ? 'pi pi-chart-bar' : 'pi pi-table'" aria-hidden="true" />
+    {{ t(asTable ? 'quick.show_chart' : 'quick.show_table') }}
+  </button>
+  <div v-if="asTable" class="bars-view__scroll" :style="{ maxHeight: `${height + 40}px` }">
+    <table class="bars-view__table">
+      <thead>
+        <tr><th scope="col">{{ t('quick.period') }}</th><th v-for="row in legend" :key="row.outcome" scope="col">{{ row.label }}</th></tr>
+      </thead>
+      <tbody>
+        <tr v-for="col in columns" :key="col.key"><th scope="row">{{ col.title }}</th><td v-for="row in legend" :key="row.outcome">{{ col[row.outcome] }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div v-else class="bars">
     <div class="bars__axis" :style="{ height: `${height}px` }" aria-hidden="true">
       <span v-for="tick in ticks" :key="tick" class="bars__tick">{{ tick }}</span>
     </div>
@@ -125,9 +144,20 @@ const columns = computed(() => props.items.map((item, index) => {
       </div>
     </div>
   </div>
+  </div>
 </template>
 
 <style scoped lang="scss">
+.bars-view { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.bars-view__toggle { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; border: 0; background: none; font: inherit; font-size: 12px; color: var(--p-text-muted-color); cursor: pointer; }
+.bars-view__scroll { overflow: auto; }
+.bars-view__table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.bars-view__table th, .bars-view__table td { padding: 3px 8px; text-align: left; border-bottom: 1px solid var(--p-content-border-color); font-weight: 400; }
+.bars-view__table thead th { font-weight: 600; }
+@media (forced-colors: active) {
+  .bars__segment, .bars__tip-dot { forced-color-adjust: none; border: 1px solid CanvasText; }
+}
+
 .bars {
   display: flex;
   gap: 10px;
