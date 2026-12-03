@@ -12,6 +12,7 @@ import {
   type PackageSummary,
 } from '@lbdudc/linea-git';
 import { storedGit, type StoredGit } from './credentials.js';
+import { localPackageSource } from './localSource.js';
 
 /**
  * The CLI talks to a git host (GitLab or GitHub) through `@lbdudc/linea-git`, the same library the LINEA server uses, so a package
@@ -115,7 +116,11 @@ export function packageSourceOf(fsSource: PackageSource, env: Env = process.env,
   } catch {
     return fsSource;
   }
-  if (settings.config.provider === 'local') return fsSource;
+  if (settings.config.provider === 'local') {
+    const url = (stored ?? storedGit())?.host.url ?? env['LINEA_GIT_URL'];
+    if (!url) return fsSource;
+    return createRoutingSource({ sources: { file: fsSource, local: localPackageSource({ url, token: settings.token, username: settings.username }) } });
+  }
   const remote = createPackageSource(settings.config, { token: settings.token, userId: 'cli' });
   return createRoutingSource({ sources: { file: fsSource, gitlab: remote, github: remote } });
 }

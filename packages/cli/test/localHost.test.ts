@@ -63,11 +63,14 @@ describe('git access to the repositories of LINEA itself', () => {
     expect(answer('protocol=https\nhost=gitlab.example.com\n\n', settings)).toBe('');
   });
 
-  it('says what the CLI cannot do there, instead of failing inside the library, and reads only the workspace for packages', () => {
+  it('says what the CLI cannot do there, instead of failing inside the library, and reads packages from the workspace and over git', () => {
     const settings = gitSettings({}, local);
     expect(() => gitProviderOf(settings)).toThrow(LOCAL_HOST_LIMIT);
     const files = { read: async () => null, list: async () => [] } as never;
-    expect(packageSourceOf(files, {}, local)).toBe(files);
+    const source = packageSourceOf(files, {}, local);
+    expect(source).not.toBe(files);
+    // a location that is not one is refused before git runs
+    expect(source.listVersions({ location: 'local:../outside' })).rejects.toThrow(/not a package location/);
   });
 
   it('is built from the address the server gave', () => {
