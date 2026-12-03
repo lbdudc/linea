@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import LineController from '../rest/controllers/lineController.js';
+import LineController from '../rest/controllers/LineController.js';
 
 const answerOf = async (controller) => new Promise((resolve, reject) => {
   const res = { status: () => res, send: resolve };
