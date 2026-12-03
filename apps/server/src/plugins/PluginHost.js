@@ -31,7 +31,8 @@ const withoutPaths = (message) => String(message ?? '').replace(/(?:file:\/\/)?(
 
 // the logs of a service can echo its environment: what the plugin's secret settings hold is hidden before they are shown
 // colour codes of a terminal (`ESC[32m`, whose ESC may already be gone) are noise in a log pane
-const withoutAnsi = (text) => String(text ?? '').replace(/\u001b?\[(?:\d{1,3}(?:;\d{1,3})*)?[mK]/g, '');
+// eslint-disable-next-line no-control-regex
+const withoutAnsi = (text) => String(text ?? '').replace(/\x1b?\[(?:\d{1,3}(?:;\d{1,3})*)?[mK]/g, '');
 const withoutSecrets = (text, env, plugin) => Object.entries(plugin.settings ?? {})
   .filter(([, spec]) => spec.type === 'secret' && spec.env && env[spec.env])
   .reduce((shown, [, spec]) => shown.split(env[spec.env]).join('••••'), withoutAnsi(text));

@@ -20,7 +20,6 @@ import PermissionChecker from './PermissionChecker.js';
 import ProductRepository from '../repositories/ProductRepository.js';
 import ProductSpecService, { ProductSpecUnavailableError, fallbackSpecOf } from './ProductSpecService.js';
 import ModularService, { forgetLineProject } from './modules/ModularService.js';
-import domainEvents, { DOMAIN_EVENTS } from '../events/domainEvents.js';
 import { createRecent, mapLimit } from './recent.js';
 import { singleFlight } from './singleFlight.js';
 import { createdAtOf, correctLineDates, correctProductDates } from './hostDates.js';

@@ -18,6 +18,7 @@ beforeEach(() => {
   fs.mkdirSync(path.join(dir, 'a-plugin/service'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'a-plugin/plugin.json'), JSON.stringify({
     id: 'a-plugin', name: 'a', version: '1.0.0',
+    // eslint-disable-next-line no-template-curly-in-string
     service: { compose: 'service/compose.yml', env: { LINEA_API_URL: '${LINEA_INTERNAL_URL}', KEY: '${A_KEY}' } },
     settings: { key: { type: 'secret', env: 'A_KEY' } },
   }));

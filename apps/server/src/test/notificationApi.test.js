@@ -9,7 +9,6 @@ import { setup, clear, teardown } from './setup.js';
 import { localTokenOf } from '../model/git/localToken.js';
 import UserService from '../model/services/UserService.js';
 import Line from '../model/entities/line.js';
-import Product from '../model/entities/product.js';
 import User from '../model/entities/user.js';
 import { configureGitHosts, getLocalProvider } from '../model/git/index.js';
 import { generateToken } from '../rest/common/auth.js';
@@ -63,10 +62,6 @@ const repoFor = async (owner, base) => {
 const lineOf = async (owner) => {
   const { group, repo } = await repoFor(owner, 'Team');
   return Line.create({ name: 'L', version: '1.0.0', ownerId: owner._id, gitHost: 'local', repoId: repo.id, namespaceId: group.id });
-};
-const productOf = async (owner, line) => {
-  const { repo } = await repoFor(owner, 'Shop');
-  return Product.create({ lineId: line._id, gitHost: 'local', spec: { basicData: { name: 'Shop', version: '1.0.0' } }, repo: { id: repo.id } });
 };
 
 

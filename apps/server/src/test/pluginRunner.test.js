@@ -84,9 +84,9 @@ test('following the logs asks for -f, and a container that is not one is refused
   await expect(runner.followLogs(plugin(), {}, { service: 'nope', onData() {}, onEnd() {} })).rejects.toBeInstanceOf(ServiceInputError);
 });
 
-describe_runner();
+describeRunner();
 
-function describe_runner() {
+function describeRunner() {
   let server;
   let url;
   let calls;

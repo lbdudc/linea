@@ -1,7 +1,7 @@
 import Product from "../entities/product.js"
 import { getGitProvider, primaryHost } from '../git/index.js';
 import { createdAtOf, correctProductDates } from './hostDates.js';
-import { deleteEmptyLineNamespace, deleteProductOnHost } from '@lbdudc/linea-git';
+import { deleteEmptyLineNamespace, deleteProductOnHost , ACCESS } from '@lbdudc/linea-git';
 import { activeHostOf, hostOf, tokenFor, usernameOn } from '../git/hosts.js';
 import { properties } from '../connectors/properties.js'
 import { PermissionError, isLineDeleted, assertLineAlive, UserNotFoundError, AlreadyExistentProductError, LineNotFoundError, ProductNotFoundError, NoDeployedSnapshotError, NoPipelineError, NoPendingUpdateError, LinePlatformNotFoundError } from '../errors/errors.js';
@@ -44,7 +44,6 @@ import { createEngine } from "./modules/engine.js";
 import domainEvents, { DOMAIN_EVENTS } from "../events/domainEvents.js";
 import { createRecent, mapLimit } from "./recent.js";
 import { singleFlight } from "./singleFlight.js";
-import { ACCESS } from '@lbdudc/linea-git';
 import SyncRun from '../entities/syncRun.js';
 import { takeLock, productLockId } from './productLock.js';
 import { effectiveSync, nextSyncFor } from './scheduler/schedule.js';

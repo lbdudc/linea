@@ -46,10 +46,14 @@ test('a description a sync wrote is recognised, one a person wrote is not', () =
 });
 
 test('the dependencies come after the SPL commits, metamodels and modules apart, versions oldest first', () => {
-  const dep = (name, kind) => ({ name, kind, change: 'upgraded', from: '0.1.0', to: '0.3.0', changelog: { breaking: false, sections: [
+  const dep = (name, kind) => ({
+ name, kind, change: 'upgraded', from: '0.1.0', to: '0.3.0', changelog: {
+ breaking: false, sections: [
     { id: 'fixes', title: 'Fixes', entries: [entry('fix it', '0.3.0')] },
     { id: 'features', title: 'Features', entries: [entry('add a capability', '0.2.0')] },
-  ] } });
+  ] 
+} 
+});
   const both = [splChangesMarkdown({ from: '1.1.0', to: '1.2.0', changelog }), dependenciesMarkdown({ from: '1.1.0', to: '1.2.0', dependencies: [dep('a-module', 'module'), dep('a-metamodel', 'metamodel')] })].filter(Boolean).join('\n\n');
   expect(both.indexOf(SPL_CHANGES_HEADING)).toBeLessThan(both.indexOf(SYNC_DESCRIPTION_HEADING));
   expect(both.indexOf('### Metamodels')).toBeLessThan(both.indexOf('### Modules'));

@@ -61,7 +61,7 @@ const lineWithProduct = async (owner) => {
 
 test('access given to a line reaches its products, a product can differ, and every change is in the audit log', async () => {
   const ana = await users.createLocalUser({ username: 'ana', password: 'correct-horse' });
-  const bob = await users.createLocalUser({ username: 'bob', password: 'correct-horse' });
+  await users.createLocalUser({ username: 'bob', password: 'correct-horse' });
   const { line, product, provider, token, repo, productRepo } = await lineWithProduct(ana);
   const auth = await session(ana);
   const levelOf = async (id) => (await provider.getMembers({ token, id })).find((member) => member.username === 'bob')?.accessLevel;

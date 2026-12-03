@@ -144,6 +144,7 @@ const BangoWorkbench = lazy(() => import('../components/modules/BangoWorkbench.v
 
 export default {
   name: 'FeatureModelEditor',
+  // eslint-disable-next-line vue/no-reserved-component-names
   components: { LineShell, ImpactAction, ModelActions, BangoWorkbench, SaveConfirmationDialog, DiagnosticList, PluginSlot, Skeleton, ViewsCustomizer, Button },
   directives: { tooltip: Tooltip },
   props: {

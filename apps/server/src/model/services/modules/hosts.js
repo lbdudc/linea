@@ -1,6 +1,6 @@
 import { createGitCatalog, createPackageSource as createSource, repositoryFiles as filesOf, upsertFiles as upsert } from '@lbdudc/linea-git';
 import { FEATURE_METAMODEL } from '@lbdudc/linea-core';
-import { getGitProvider, gitConfigAll, registriesOf, registryFor, registryHostOf } from '../../git/index.js';
+import { getGitProvider, gitConfigAll, registryFor, registryHostOf } from '../../git/index.js';
 import { cachedPackageSource } from './packageCache.js';
 
 /**

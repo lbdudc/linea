@@ -3,7 +3,7 @@ import { stubMissingFileRevisions, stubUntrackedCommits, stubBranchesAndTags } f
 import { properties } from '../model/connectors/properties.js';
 import User from '../model/entities/user.js';
 import { AlreadyExistentProductError, PermissionError, LineNotFoundError } from '../model/errors/errors.js';
-import { createGroupMock, createRepositoryMock, createFileMock, createBranchMock, createTagMock, commitMock, getFileMock, createMergeRequestMock, getProjectMembersMock } from './mocks/index.js';
+import { createGroupMock, createRepositoryMock, createFileMock, createBranchMock, getFileMock, getProjectMembersMock } from './mocks/index.js';
 import bcrypt from 'bcrypt';
 import { setup, clear, teardown } from './setup.js';
 import mongoose from 'mongoose';

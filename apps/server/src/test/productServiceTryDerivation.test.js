@@ -6,22 +6,17 @@ import { createGroupMock, createRepositoryMock, createFileMock, getProjectMember
 import bcrypt from 'bcrypt';
 import { setup, clear, teardown } from './setup.js';
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import JSZip from 'jszip';
 import { Readable } from 'stream';
 import { vi, test, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import { GitLabSession } from 'gitlab-commando';
-import fsPromises from 'fs/promises';
 import { Container } from 'typedi';
 import { stubModular } from './support/stubModular.js';
 import ModularService from '../model/services/modules/ModularService.js';
 import ProductService from '../model/services/ProductService.js';
 import LineService from '../model/services/LineService.js';
-import { deriveModularProductToZip, ModuleCheckError } from '@lbdudc/linea-core';
-import { createEngine } from '../model/services/modules/engine.js';
 import { modularOf } from './support/derivation.js';
-import { onError } from '../rest/common/onError.js';
 
 beforeEach(() => {
   stubMissingFileRevisions();
@@ -52,15 +47,6 @@ async function zipFixtureAsGitlabArchive() {
   };
   addDir(LPS_FIXTURE, wrapper);
   return zip.generateAsync({ type: 'nodebuffer' });
-}
-
-async function unzipToMap(buffer) {
-  const zip = await JSZip.loadAsync(buffer);
-  const out = {};
-  for (const [relPath, file] of Object.entries(zip.files)) {
-    if (!file.dir) out[relPath] = await file.async('nodebuffer');
-  }
-  return out;
 }
 
 async function createLineAndProduct({ features }) {

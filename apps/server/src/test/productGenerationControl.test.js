@@ -63,6 +63,7 @@ test('a cancelled generation shows as cancelled in the history, and a later one 
   const written = [];
   const log = async (event) => {
     written.push(event);
+    // eslint-disable-next-line new-cap
     await logRepository.save(new logRepository.model({ ...event, productId: product._id, userId: user._id }));
     if (event.message === 'log.downloaded_spl') await productService.cancelGeneration({ id: product._id, userId: user._id });
   };

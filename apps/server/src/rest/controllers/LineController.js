@@ -4,7 +4,6 @@ import ModularService from '../../model/services/modules/ModularService.js';
 import ProductService from '../../model/services/ProductService.js';
 import LogRepository from '../../model/repositories/LogRepository.js';
 import { asyncHandler } from '../common/asyncHandler.js';
-import { FEATURE_MODEL_PATH } from '@lbdudc/linea-core';
 
 export default class LineController {
   lineService = Container.get(LineService);

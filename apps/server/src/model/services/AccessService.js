@@ -89,7 +89,7 @@ export default class AccessService {
       host,
       levels: this.levelsFor(host),
       myLevel: user.admin ? Math.max(mine, ACCESS.OWNER) : mine,
-      canManage: canManage && mine >= this.#manageLevel(host) || Boolean(user.admin),
+      canManage: (canManage && mine >= this.#manageLevel(host)) || Boolean(user.admin),
       entries: entries.map((entry) => ({ ...entry, managed: names.has(entry.username) })),
       drift: this.#drift({ entries, wanted, owner: null })
     };
