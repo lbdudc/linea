@@ -25,14 +25,14 @@ if [ ! -f .env ]; then
 fi
 [ -n "${LINEA_VERSION:-}" ] && { grep -q '^LINEA_VERSION=' .env && setvar LINEA_VERSION "$LINEA_VERSION" || echo "LINEA_VERSION=$LINEA_VERSION" >>.env; }
 
-docker compose pull
-
 PORT=$(grep -E '^PROXY_PORT=' .env | cut -d= -f2); PORT=${PORT:-9000}
 # another program on the port would answer instead of LINEA (and on macOS Docker may still bind it, so "up" would not tell)
 if [ -z "$(docker compose ps -q proxy 2>/dev/null)" ] && { (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null || (exec 3<>"/dev/tcp/::1/$PORT") 2>/dev/null; }; then
   echo "Port $PORT is already in use. Set another one in deploy/.env (PROXY_PORT and REDIRECT_URI) and run this again." >&2
   exit 1
 fi
+
+docker compose pull
 docker compose up -d
 
 printf "Waiting for LINEA on http://localhost:%s " "$PORT"
