@@ -30,6 +30,15 @@ const lastKey = (host) => (host ? `${LAST_NAMESPACE}.${host}` : LAST_NAMESPACE)
 // the greyed fourth step of the kinds that have nothing to choose: only there to keep the stepper the same size
 const PLACEHOLDER_STEP = 99
 
+const DRAFT = 'linea.lineDraft'
+const readDraft = () => {
+  try { return JSON.parse(window.sessionStorage.getItem(DRAFT)) } catch { return null }
+}
+const forgetDraft = () => {
+  try { window.sessionStorage.removeItem(DRAFT) } catch { return }
+}
+const emptyForm = () => ({ name: '', version: '0.1.0', description: '', kind: 'plain', selections: {} })
+
 export default {
   name: 'LineCreationForm',
   components: {
@@ -74,9 +83,17 @@ export default {
       loadingNamespaces: false,
       // the git host the line is created on (chosen when there is more than one)
       host: null,
+      restored: false,
     }
   },
   computed: {
+    draft() {
+      const { name, version, description, kind, selections, parentNamespaceId, host } = this
+      return { name, version, description, kind, selections, parentNamespaceId, host }
+    },
+    started() {
+      return Boolean(this.name.trim() || this.description.trim() || this.kind !== 'plain')
+    },
     // the kinds besides plain, in their order
     extraKinds() {
       return [...lineKinds].sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
@@ -170,15 +187,51 @@ export default {
       return !this.namespaceRequired || (this.parentNamespaceId !== null && this.parentNamespaceId !== undefined)
     },
   },
+  watch: {
+    draft: {
+      deep: true,
+      handler(draft) {
+        if (!this.started) return forgetDraft()
+        try { window.sessionStorage.setItem(DRAFT, JSON.stringify(draft)) } catch { return }
+      },
+    },
+  },
+  beforeUnmount() {
+    window.removeEventListener('beforeunload', this.warnOnLeave)
+  },
   async mounted() {
+    window.addEventListener('beforeunload', this.warnOnLeave)
+    const draft = readDraft()
+    if (draft) {
+      const { parentNamespaceId, host, ...fields } = draft
+      Object.assign(this, fields)
+      this.restored = true
+    }
     await loadGitHosts()
     // the remote of their profile (the one in use now), else the primary host if they have an account on it, else the first they have
     const mine = this.hostChoices.filter((h) => h.linked)
     this.host = (mine.find((h) => h.id === state.user?.activeHost) ?? mine.find((h) => h.id === gitHosts.primary) ?? mine[0] ?? this.hostChoices[0])?.id ?? null
-    this.loadNamespaces()
+    const keptHost = Boolean(draft?.host) && mine.some((h) => h.id === draft.host)
+    if (keptHost) this.host = draft.host
+    else if (draft?.host) this.selections = {}
+    await this.loadNamespaces()
+    if (keptHost && this.namespaceOptions.some((o) => o.id === draft.parentNamespaceId)) this.parentNamespaceId = draft.parentNamespaceId
   },
   methods: {
     hostName,
+    warnOnLeave(event) {
+      if (this.started) event.preventDefault()
+    },
+    discardDraft() {
+      Object.assign(this, emptyForm())
+      this.activeStep = 1
+      this.restored = false
+      forgetDraft()
+    },
+    cancel() {
+      this.discardDraft()
+      this.$router.go(-1)
+    },
     stepNumber(key) {
       return this.steps.find((step) => step.key === key)?.value
     },
@@ -242,6 +295,7 @@ export default {
           parentNamespaceId: this.parentNamespaceId,
           host: this.host ?? undefined,
         })
+        forgetDraft()
         try { window.localStorage.setItem(lastKey(this.host), String(this.parentNamespaceId)) } catch { /* nothing is remembered */ }
         // straight to the new line: the list is not what you want to see after creating
         // replace: going back from the new line must not land on the filled-in form again
@@ -294,6 +348,11 @@ export default {
           <template #icon><i class="pi pi-exclamation-circle" style="font-size: 18px" aria-hidden="true"></i></template>
           {{ $t(error) }}
         </Message>
+
+        <p v-if="restored" class="form-body__draft" name="line-draft">
+          {{ $t('quick.draft_restored') }}
+          <PrimeButton type="button" text size="small" :label="$t('quick.draft_discard')" name="line-draft-discard" @click="discardDraft" />
+        </p>
 
         <form class="form-body__fields" @submit.prevent="onSubmit">
           <Stepper v-model:value="activeStep" class="line-stepper">
@@ -438,7 +497,7 @@ export default {
           </Stepper>
 
           <div class="form-actions">
-            <PrimeButton text type="button" :label="$t('labels.cancel')" :style="{ color: 'var(--text-muted)' }" @click="$router.go(-1)" />
+            <PrimeButton text type="button" :label="$t('labels.cancel')" :style="{ color: 'var(--text-muted)' }" name="line-cancel" @click="cancel" />
             <span class="form-status" :class="`form-status--${status.state}`" name="create-status" role="status" aria-live="polite">
               <i :class="status.icon" aria-hidden="true" />
               <span class="form-status__text">{{ status.text }}</span>
@@ -458,6 +517,7 @@ export default {
   :deep(.p-steppanels) { padding: 20px 0 0; background: none; }
   :deep(.p-steppanel) { background: none; }
 }
+.form-body__draft { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 12px; color: var(--p-text-muted-color); }
 .line-stepper__step--done :deep(.p-step-number) { font-size: 0; background: var(--p-primary-color); border-color: var(--p-primary-color); color: var(--p-primary-contrast-color); }
 .line-stepper__step--done :deep(.p-step-number)::before { content: '\e909'; font-family: primeicons; font-size: 0.875rem; }
 .line-stepper :deep(.p-step-active .p-step-number) { border-color: var(--p-primary-color); color: var(--p-primary-color); box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-primary-color) 20%, transparent); }

@@ -54,6 +54,7 @@ const toType = async (wrapper) => {
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear()
   lines.findAvailableNamespaces.mockResolvedValue(GROUPS)
   lines.createLine.mockResolvedValue({ _id: 'l1' })
   localStorage.clear()
