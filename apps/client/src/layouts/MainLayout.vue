@@ -21,6 +21,14 @@ import ThemeToggle from 'src/components/common/ThemeToggle.vue'
 
     <footer class="login-footer">
       <div class="login-toolbar">
+        <a class="login-toolbar__link" href="https://github.com/lbdudc/linea" target="_blank" rel="noopener noreferrer">
+          <i class="pi pi-github" aria-hidden="true" />
+          <span>GitHub</span>
+        </a>
+        <a class="login-toolbar__link" href="https://lbd.udc.es" target="_blank" rel="noopener noreferrer">
+          <i class="pi pi-building-columns" aria-hidden="true" />
+          <span>lbd.udc.es</span>
+        </a>
         <div class="login-toolbar__spacer" />
         <ThemeToggle />
         <LanguageSelector named />
@@ -104,5 +112,22 @@ import ThemeToggle from 'src/components/common/ThemeToggle.vue'
   gap: 4px;
 
   &__spacer { flex: 1; }
+
+  &__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--p-text-muted-color);
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--p-text-color);
+      background: color-mix(in srgb, var(--p-text-color) 8%, transparent);
+    }
+  }
 }
 </style>
