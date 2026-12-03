@@ -13,7 +13,8 @@ import Skeleton from 'primevue/skeleton'
 import { useT } from 'src/composables/useT'
 import { toMap } from 'components/modules/chosenPackages'
 import PackagePinDialog from 'components/modules/PackagePinDialog.vue'
-import { fieldOf } from 'components/modules/pinning'
+import { fieldOf, newestFirst } from 'components/modules/pinning'
+import Tag from 'primevue/tag'
 import { rememberLineModules } from 'components/modules/modulesTab'
 
 const props = defineProps({ id: { type: String, required: true }, only: { type: String, default: null } })
@@ -53,6 +54,7 @@ const load = async () => {
     selection.value = Object.entries(saved.value).map(([location, range]) => ({ location, range }))
     if (modules.error) actionError.value = modules.error
     rememberLineModules(props.id, modules)
+    loadVersions()
     emit('loaded', { line: lineData, info: modules })
   } catch (e) {
     error.value = describeError(e, t).message
@@ -80,21 +82,28 @@ const onSaved = async () => {
 // the packages the line has, each with the way to move it to another version (the same dialog the package's own page uses)
 const pinning = ref(null)
 const showPin = computed({ get: () => pinning.value !== null, set: (v) => { if (!v) pinning.value = null } })
-const versionsOf = ref({})
-const asked = new Set()
 const rows = computed(() => (info.value?.packages ?? []).filter((p) => !props.only || p.kind === props.only).map((p) => ({
   ...p,
   range: info.value?.spl?.[fieldOf(p.kind)]?.[p.location] ?? null,
 })))
-const pin = async (row) => {
-  if (!asked.has(row.kind)) {
-    asked.add(row.kind)
+const versionsOf = ref({})
+const loadVersions = async () => {
+  const kinds = [...new Set((info.value?.packages ?? []).map((p) => p.kind))]
+  await Promise.all(kinds.map(async (kind) => {
     try {
-      for (const entry of await packageService.list({ kind: row.kind })) versionsOf.value[entry.location] = entry.versions ?? []
-    } catch { asked.delete(row.kind) /* the dialog opens with no versions to choose from */ }
-  }
-  pinning.value = row
+      const entries = await packageService.list({ kind })
+      versionsOf.value = { ...versionsOf.value, ...Object.fromEntries(entries.map((entry) => [entry.location, entry.versions ?? []])) }
+    } catch {
+      return null
+    }
+    return null
+  }))
 }
+const newerOf = (row) => {
+  const latest = newestFirst(versionsOf.value[row.location] ?? [])[0]
+  return latest && latest !== row.version && newestFirst([latest, row.version])[0] === latest ? latest : null
+}
+const pin = (row) => { pinning.value = row }
 const pinned = async () => { await load() }
 
 onMounted(load)
@@ -151,7 +160,10 @@ onMounted(load)
                 <span class="pkgs__kind">{{ $t(row.kind === 'module' ? 'modules.module' : 'modules.metamodel') }}</span>
               </td>
               <td class="ident">{{ row.range ?? $t('modules.use_indirect') }}</td>
-              <td class="ident">v{{ row.version }}</td>
+              <td class="ident">
+                v{{ row.version }}
+                <Tag v-if="newerOf(row)" severity="warn" class="pkgs__update" :value="$t('quick.update_available', { version: newerOf(row) })" :data-update="row.name" />
+              </td>
               <td class="pkgs__actions">
                 <Button size="small" outlined icon="pi pi-sort-alt" :label="$t('modules.pin_action')" :disabled="row.range === null" @click="pin(row)" />
               </td>
@@ -191,6 +203,7 @@ onMounted(load)
 .pkgs__name { font-weight: 600; margin-right: 8px; }
 .pkgs__kind { font-size: 11px; color: var(--p-text-muted-color); }
 .pkgs__actions { text-align: right; }
+.pkgs__update { margin-left: 8px; }
 .block h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--p-text-muted-color); text-transform: uppercase; letter-spacing: 0.04em; }
 .fm { margin: 0; padding: 12px; border: 1px solid var(--p-content-border-color); border-radius: 8px; font-size: 12px; line-height: 1.5; overflow: auto; max-height: 420px; tab-size: 2; }
 </style>
