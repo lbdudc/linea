@@ -3,7 +3,7 @@ import { ci, issues, mrs, syncs, versions, type FileDiff, type Issue, type Merge
 import { pageView, type DetailAction, type DetailTab, type DetailView, type ListItem, type TabBody } from '../detail.js';
 import { textLines } from './text.js';
 
-/** The tabs that ask the LINEA server: merge requests, issues, pipelines, syncs and versions of an SPL or a product. */
+/** The tabs that ask the LINEA server: merge requests, issues, pipelines, syncs and versions of a line or a product. */
 
 export const ago = (iso: string | null | undefined, now = Date.now()): string => {
   const t = iso ? Date.parse(iso) : NaN;
@@ -288,7 +288,7 @@ const syncsTab = (resolve: () => Promise<Scope | undefined>, kind: 'line' | 'pro
       })),
       empty: 'No syncs yet.',
       ...(kind === 'product'
-        ? { actions: [{ key: 's', label: 'sync now', confirm: 'Sync the product with its SPL now?', run: async () => `Sync ${(await syncs.now(scope)).status}.` }] }
+        ? { actions: [{ key: 's', label: 'sync now', confirm: 'Sync the product with its line now?', run: async () => `Sync ${(await syncs.now(scope)).status}.` }] }
         : {}),
     };
   },
@@ -312,7 +312,7 @@ const versionsTab = (resolve: () => Promise<Scope | undefined>): DetailTab => ({
   },
 });
 
-/** The server's tabs of an SPL, in the order of the web interface. `resolve` finds its id on LINEA (once). */
+/** The server's tabs of a line, in the order of the web interface. `resolve` finds its id on LINEA (once). */
 export function lineServerTabs(resolve: () => Promise<Scope | undefined>): DetailTab[] {
   return [mrsTab(resolve), issuesTab(resolve), versionsTab(resolve), syncsTab(resolve, 'line')];
 }

@@ -44,13 +44,13 @@ const commands: Command[] = [
   ...serverCommands,
 ];
 
-// the same verbs for every noun (spl check, product open, module get…): forwards to the bare ones
+// the same verbs for every noun (line check, product open, module get…): forwards to the bare ones
 commands.push(...nounCommands(commands));
 
-// what each command takes as its first word, for completion (Tab after `spl show ` lists your SPLs)
+// what each command takes as its first word, for completion (Tab after `line show ` lists your lines)
 const ARGS: Record<string, Command['arg'] | null> = {
-  'spl show': 'line', 'spl delete': 'line', 'spl graph': 'line', 'spl open': 'line', 'spl check': null,
-  'spl add': 'module+', 'spl remove': 'splmodule', 'spl update': 'splmodule',
+  'line show': 'line', 'line delete': 'line', 'line graph': 'line', 'line open': 'line', 'line check': null,
+  'line add': 'module+', 'line remove': 'splmodule', 'line update': 'splmodule',
   'module show': 'module', 'module delete': 'module', 'module check': 'module', 'module graph': 'module', 'module open': 'module', 'module publish': 'module', 'module get': 'hostmodule',
   'metamodel show': 'metamodel', 'metamodel delete': 'metamodel', 'metamodel check': 'metamodel', 'metamodel graph': 'metamodel', 'metamodel open': 'metamodel', 'metamodel publish': 'metamodel', 'metamodel get': 'hostmetamodel',
   open: 'target', help: 'command', 'product show': 'product',
@@ -97,7 +97,7 @@ export function visibleCommands(): Command[] {
   return commands.filter((c) => !c.hidden);
 }
 
-/** The nouns commands are grouped under: `spl list`, `product show`… */
+/** The nouns commands are grouped under: `line list`, `product show`… */
 export const NOUNS = [...new Set(commands.filter((c) => c.name.includes(' ') && !c.hidden).map((c) => c.name.split(' ')[0]!))];
 
 /**
@@ -105,6 +105,7 @@ export const NOUNS = [...new Set(commands.filter((c) => c.name.includes(' ') && 
  * but typing the old name only says where it went.
  */
 export const RENAMED: Record<string, string> = {
+  spl: 'line   (line list, line new, line show…)',
   server: 'config server <url>',
   browse: 'open --web   (or open --repo for the git host)',
   www: 'open --web',
@@ -121,7 +122,7 @@ export const RENAMED: Record<string, string> = {
   publish: 'module publish --all --to <group or owner>',
   'fm metric': 'fm analyze --metric <name>',
   'fm edit': 'open fm',
-  clone: 'get <spl>',
+  clone: 'get <line>',
   pull: 'get',
   link: 'push',
   profile: 'remote',
@@ -129,12 +130,12 @@ export const RENAMED: Record<string, string> = {
   offline: 'mode offline',
   me: 'whoami',
   account: 'whoami',
-  'spl modules': 'spl show',
+  'line modules': 'line show',
   'product models': 'product show',
   'product conflicts': 'product show',
   'product update': 'product features',
-  'module clone': 'get gitlab:group/project',
-  'metamodel clone': 'get github:owner/repo',
+  'module clone': 'module get <name|gitlab:group/project>',
+  'metamodel clone': 'metamodel get <name|github:owner/repo>',
   reconcile: 'admin reconcile <spls|products>',
   namespaces: 'admin namespaces',
 };
@@ -148,7 +149,7 @@ export type Resolved =
 const typeable = (): Command[] => commands.filter((c) => !c.hidden);
 
 /**
- * The command a line of words means: the longest name wins (`spl list` before `spl`). A noun alone gives its verbs; a word that is
+ * The command a line of words means: the longest name wins (`line list` before `spl`). A noun alone gives its verbs; a word that is
  * not a command gives where it went (`RENAMED`) or the nearest names.
  */
 export function resolveCommand(tokens: readonly string[]): Resolved {

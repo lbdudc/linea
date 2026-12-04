@@ -132,26 +132,26 @@ for (const host of hosts) {
       expect(out).toMatch(/published\s+module draw v0\.1\.0/);
 
       const listed = await run('module list', ['--remote'], workspace());
-      expect(listed).toContain(running.location('draw'));
-      expect(await run('metamodel list', ['--remote'], workspace())).toMatch(/metamodel\s+shapes\s+v0\.1\.0/);
+      expect(listed).toMatch(/^ {2}draw\s+v0\.1\.0$/m);
+      expect(await run('metamodel list', ['--remote'], workspace())).toMatch(/^ {2}shapes\s+v0\.1\.0$/m);
 
       expect(await publishAll([], dir)).toMatch(/already published\s+module draw/);
     });
 
-    it('uses a module of the host from a local SPL: the library reads it, and what it needs comes with it', async () => {
+    it('uses a module of the host from a local line: the library reads it, and what it needs comes with it', async () => {
       await publishAll([], author());
 
       const other = workspace();
       const line = createLocalModularLine({ workdir: other, name: 'gis' });
       const session = { cwd: line.dir };
-      const added = await run('spl add', [running.location('draw')], other, session);
+      const added = await run('line add', [running.location('draw')], other, session);
       expect(added).toMatch(/draw added.*1 module.*3 metamodel/);
 
       const view = await getLocalLineModules(other, line.dir);
       expect(Object.keys(view.modules)).toEqual([running.location('draw')]);
       expect(view.packages.map((p) => p.name).sort()).toEqual(['common', 'draw', 'featuremodel', 'shapes']);
 
-      expect(await run('spl remove', [running.location('draw')], other, session)).toMatch(/removed/);
+      expect(await run('line remove', [running.location('draw')], other, session)).toMatch(/removed/);
     });
 
     it('does not use a package from where it is not trusted', async () => {
@@ -159,7 +159,7 @@ for (const host of hosts) {
       process.env['LINEA_TRUSTED_NAMESPACES'] = 'somewhere-else, github:somebody-else';
       const other = workspace();
       const line = createLocalModularLine({ workdir: other, name: 'gis' });
-      const out = await run('spl add', [running.location('draw')], other, { cwd: line.dir }).catch((e: Error) => e.message);
+      const out = await run('line add', [running.location('draw')], other, { cwd: line.dir }).catch((e: Error) => e.message);
       expect(out).toMatch(/outside the trusted namespaces/);
     });
   });

@@ -3,8 +3,8 @@ import { readOrigin } from '../gitops.js';
 import type { SplalmLine, SplalmLineSummary } from '../types.js';
 
 /**
- * What the LINEA server says of an SPL or a product: its issues, merge requests, pipelines, syncs and versions. Thin calls over the
- * REST routes the web interface uses; `:id` is the Mongo id the server gives the SPL or product (`origin.lineId` / `productId`).
+ * What the LINEA server says of a line or a product: its issues, merge requests, pipelines, syncs and versions. Thin calls over the
+ * REST routes the web interface uses; `:id` is the Mongo id the server gives the line or product (`origin.lineId` / `productId`).
  */
 
 export interface Scope {
@@ -16,7 +16,7 @@ export interface Scope {
 
 const scopeOf = (kind: 'line' | 'product', id: string): Scope => ({ kind, id, base: `/api/${kind === 'line' ? 'lines' : 'products'}/${id}` });
 
-/** The SPL on LINEA: the id its folder was cloned or pushed with, or else the one of that name in your list. */
+/** The line on LINEA: the id its folder was cloned or pushed with, or else the one of that name in your list. */
 export async function lineScope(dir: string, name: string): Promise<Scope | undefined> {
   const origin = readOrigin(dir);
   if (origin?.lineId) return scopeOf('line', origin.lineId);
@@ -24,7 +24,7 @@ export async function lineScope(dir: string, name: string): Promise<Scope | unde
   return found ? scopeOf('line', found._id) : undefined;
 }
 
-/** The product on LINEA, by the id of its folder or by name among the products of its SPL. */
+/** The product on LINEA, by the id of its folder or by name among the products of its line. */
 export async function productScope(dir: string, name: string, lineDir: string, lineName: string): Promise<Scope | undefined> {
   const origin = readOrigin(dir);
   if (origin?.productId) return scopeOf('product', origin.productId);

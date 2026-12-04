@@ -27,7 +27,7 @@ const created: string[] = [];
 function tmpDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'linea-cli-local-'));
   created.push(dir);
-  // every SPL is made of the feature metamodel: the workspace holds it
+  // every line is made of the feature metamodel: the workspace holds it
   withFeatureMetamodel(dir);
   return dir;
 }
@@ -315,7 +315,7 @@ describe('renameLocalProduct', () => {
 });
 
 describe('healthLocalProduct', () => {
-  // the product's feature selection is a model of its own: health is whether it fits the SPL's feature model
+  // the product's feature selection is a model of its own: health is whether it fits the line's feature model
   const productOf = async (): Promise<{ lineDir: string; productDir: string }> => {
     const workdir = tmpDir();
     const line = createLocalLine({ workdir, name: 'Shop' });

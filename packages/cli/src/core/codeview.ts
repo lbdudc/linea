@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { gitProviderOf, gitSettings } from './git.js';
 
 /**
- * The code of a thing, for the right panel: the files of an SPL, product, module or metamodel, from its folder when it is here
+ * The code of a thing, for the right panel: the files of a line, product, module or metamodel, from its folder when it is here
  * and from its repository on the git host when it is not. Read-only: this is for looking, `open` is for working.
  */
 export type CodeTarget =

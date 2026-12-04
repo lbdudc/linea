@@ -8,7 +8,7 @@ import type { KeyEvent } from '@opentui/core';
 import { onTokenRefreshed, startAutoRefresh } from './core/client.js';
 import { loadState, saveState, type StoredLayout } from './core/credentials.js';
 import { findContext } from './core/context.js';
-import { buildSession } from './core/session.js';
+import { buildSession, storedChanges } from './core/session.js';
 import { appendHistory, loadHistory } from './core/history.js';
 import { tokenize } from './core/args.js';
 import { execute, render } from './commands/dispatch.js';
@@ -189,7 +189,7 @@ export function App(props: { version: string }) {
   const [prefill, setPrefill] = createSignal<{ text: string; id: number } | undefined>();
   let prefillId = 0;
   const fill = (text: string) => setPrefill({ text, id: ++prefillId });
-  // the guided creation of an SPL, a module or a metamodel (`spl new` with no name)
+  // the guided creation of a line, a module or a metamodel (`line new` with no name)
   const [wizard, setWizard] = createSignal<WizardMode | undefined>();
   const workdirNow = () => session().workdir ?? defaultDataDir();
   const wizardCandidates = (mode: WizardMode): WizardCandidate[] => {
@@ -198,14 +198,14 @@ export function App(props: { version: string }) {
       const line = findContext(session().cwd ?? process.cwd()).line;
       if (!line) return [];
       try {
-        // the features of the SPL's feature model, root left out (every product has it)
+        // the features of the line's feature model, root left out (every product has it)
         return featureNamesOf(readLocalModelAsUvl(line.dir)).slice(1).map((f) => ({ value: f, name: f, kind: 'module' as const, hint: 'feature' }));
       } catch {
         return [];
       }
     }
     const found = remoteCatalog();
-    // signed in, an SPL is made on LINEA, from what the git host has; on this machine, from your workspace (and the host's, when it answers)
+    // signed in, a line is made on LINEA, from what the git host has; on this machine, from your workspace (and the host's, when it answers)
     const here: WizardCandidate[] = online(session())
       ? []
       : listLocalPackages(workdirNow())
@@ -221,7 +221,7 @@ export function App(props: { version: string }) {
     mode === 'product' ? listLocalProducts(findContext(session().cwd ?? process.cwd()).line?.dir ?? '').map((p) => p.name) : mode === 'spl' ? [...listLocalLines(workdirNow()).map((l) => l.name), ...remoteSplNames()] : listLocalPackages(workdirNow()).filter((p) => p.kind === mode).map((p) => p.name);
   // a result shown over the conversation, as a terminal window (`fm analyze`)
   const [dialog, setDialog] = createSignal<DialogView | null>(null);
-  // a thing with tabs over the conversation (a graph to pick a node from, a module, an SPL)
+  // a thing with tabs over the conversation (a graph to pick a node from, a module, a line)
   const [detail, setDetail] = createSignal<DetailView | null>(null);
   const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
   // the conversation keeps at least this much of the window
@@ -261,7 +261,7 @@ export function App(props: { version: string }) {
     const entry = picked();
     if (!entry || entry.where !== 'remote') return undefined;
     if (entry.kind === 'SPL') return { label: 'get', command: `get ${entry.name}` };
-    if (entry.remote && (entry.kind === 'module' || entry.kind === 'metamodel')) return { label: 'clone', command: `get ${entry.remote}` };
+    if (entry.remote && (entry.kind === 'module' || entry.kind === 'metamodel')) return { label: 'get', command: `get ${entry.remote}` };
     return undefined;
   });
   const changes = createMemo(() => {
@@ -280,7 +280,7 @@ export function App(props: { version: string }) {
     startAutoRefresh();
   });
 
-  // the list follows the folders: an SPL, module or product that appears (or goes) from outside shows up without a command
+  // the list follows the folders: a line, module or product that appears (or goes) from outside shows up without a command
   createEffect(() => {
     const now = session();
     const folder = findContext(now.cwd ?? process.cwd());
@@ -369,7 +369,7 @@ export function App(props: { version: string }) {
       push({ kind: 'error', text: (e as Error).message.split('\n')[0] ?? 'failed' });
       return;
     }
-    const command = entry.kind === 'SPL' ? `spl show ${entry.name}` : entry.kind === 'product' ? `product show ${entry.name}` : `${entry.kind} show ${entry.remote ?? entry.name}`;
+    const command = entry.kind === 'SPL' ? `line show ${entry.name}` : entry.kind === 'product' ? `product show ${entry.name}` : `${entry.kind} show ${entry.remote ?? entry.name}`;
     if (!busy()) void runInput(command);
   };
 
@@ -414,18 +414,18 @@ export function App(props: { version: string }) {
     const g = guide();
     const list: Btn[] = [];
     if (g.product) {
-      list.push({ label: '✓ check', command: 'check', hint: 'check that its features and models fit the SPL' });
+      list.push({ label: '✓ check', command: 'check', hint: 'check that its features and models fit the line' });
       list.push({ label: '⚙ generate', command: 'generate', hint: 'derive the product here' });
       list.push({ label: '≡ show', command: 'product show', hint: 'its features, models and merge requests' });
       list.push({ label: '✎ open', command: 'open', hint: 'open it in your editor' });
       list.push({ label: '↑ push', command: 'push', hint: 'check and send your changes as a merge request' });
       list.push({ label: '⟳ status', command: 'status', hint: 'where it stands against LINEA' });
     } else if (g.line) {
-      list.push({ label: '≡ show', command: 'spl show', hint: 'its page: products, modules, merge requests, issues, CI/CD' });
-      list.push({ label: '◈ graph', command: 'spl graph', hint: 'what the SPL uses, drawn' });
+      list.push({ label: '≡ show', command: 'line show', hint: 'its page: products, modules, merge requests, issues, CI/CD' });
+      list.push({ label: '◈ graph', command: 'line graph', hint: 'what the line uses, drawn' });
       list.push({ label: '✓ check', command: 'check', hint: 'do the modules fit together?' });
       list.push({ label: '+ product', command: 'product new', hint: 'add a product (guided)' });
-      list.push({ label: '+ module', command: 'spl add ', fill: true, hint: 'use another module in this SPL' });
+      list.push({ label: '+ module', command: 'line add ', fill: true, hint: 'use another module in this line' });
       list.push({ label: '✎ open', command: 'open', hint: 'open it in your editor, with its modules' });
       list.push({ label: '↑ push', command: 'push', hint: 'check and send your changes as a merge request' });
       list.push({ label: '⟳ status', command: 'status', hint: 'where it stands against LINEA' });
@@ -436,10 +436,10 @@ export function App(props: { version: string }) {
       list.push({ label: '✎ open', command: 'open', hint: 'open it in your editor' });
       list.push({ label: '⇧ publish', command: `${g.pkg.kind} publish --bump patch --to `, fill: true, hint: 'release a new version' });
     } else {
-      list.push({ label: '+ SPL', command: 'spl new', hint: 'make an SPL (guided: modular, project or plain)' });
+      list.push({ label: '+ line', command: 'line new', hint: 'make a line (guided: modular, project or plain)' });
       list.push({ label: '+ module', command: 'module new', hint: 'make a module (guided)' });
       list.push({ label: '+ metamodel', command: 'metamodel new', hint: 'make a metamodel (guided)' });
-      list.push({ label: '≡ SPLs', command: 'spl list', hint: 'your SPLs, here and on LINEA' });
+      list.push({ label: '≡ lines', command: 'line list', hint: 'your lines, here and on LINEA' });
       list.push({ label: online(session()) ? '⟳ status' : modeOf(session()) === 'offline' ? '⇄ connect' : '→ sign in', command: online(session()) ? 'status' : modeOf(session()) === 'offline' ? 'mode server' : 'login', hint: 'where you stand with LINEA' });
     }
     list.push({ label: '⌕ history ^R', command: '', run: () => setHistoryTick((n) => n + 1), hint: 'search the commands you typed before (↑ walks back through them, Tab completes)' });
@@ -451,7 +451,7 @@ export function App(props: { version: string }) {
   const actions = createMemo((): SidebarAction[] => {
     const list: SidebarAction[] = [];
     list.push(online(session()) ? { label: 'refresh from LINEA', onClick: () => loadRemote(true) } : { label: modeOf(session()) === 'offline' ? 'connect to LINEA' : 'sign in', onClick: () => run(modeOf(session()) === 'offline' ? 'mode server' : 'login') });
-    list.push({ label: 'new SPL…', onClick: () => fill('spl new ') });
+    list.push({ label: 'new line…', onClick: () => fill('line new ') });
     list.push({ label: 'open in browser', onClick: () => run(`open${picked() ? ` ${picked()!.remote ?? picked()!.name}` : ''} --web`) });
     list.push({ label: 'show in folder', onClick: () => run(`open${picked()?.dir ? ` ${picked()!.name}` : ''} --folder`) });
     list.push({ label: 'search files', keys: '^F', onClick: () => (setCodeOpen(true), setSearching(true)) });
@@ -486,11 +486,12 @@ export function App(props: { version: string }) {
     setCmdHistory((h) => (h[h.length - 1] === trimmed ? h : [...h, trimmed]));
     appendHistory(trimmed);
 
-    // `/spl list`, `spl list` and `linea spl list` are the same thing
     const tokens = trimmed === '?' ? ['keys'] : tokenize(trimmed.startsWith('/') ? trimmed.slice(1) : trimmed);
 
     setDoing(tokens.slice(0, 2).join(' ') || 'working');
     const wasOnline = online(session());
+    const elsewhere = storedChanges(session());
+    if (elsewhere) setSession((prev) => ({ ...prev, ...elsewhere }));
     const cwdBefore = session().cwd;
     setBusy(true);
     const controller = new AbortController();
@@ -502,7 +503,7 @@ export function App(props: { version: string }) {
       const folder = findContext(session().cwd ?? process.cwd());
       const outcome = await execute({ tokens, session: session(), folder, hooks: ctx(), signal: controller.signal });
       const text = render(outcome);
-      if (text) push({ kind: outcome.error ? 'error' : 'output', text });
+      if (text) push({ kind: outcome.error || outcome.code !== 0 ? 'error' : 'output', text });
     } finally {
       // moving to another folder leaves the file `view` showed
       if (session().cwd !== cwdBefore) setViewing(undefined);

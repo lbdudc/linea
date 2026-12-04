@@ -12,6 +12,7 @@ const config: Command = {
   aliases: ['cfg'],
   summary: 'Show the settings, or set one: workspace, editor, server, theme',
   usage: 'config [workspace|editor|server|theme] [value]   (config <folder> still sets the workspace)',
+  flags: ['--unset (config editor --unset: back to automatic)', '--yes (config server: sign out of the one you are on)'],
   arg: 'file',
   run: (ctx) => {
     const { args, session, updateSession } = ctx;
@@ -28,7 +29,7 @@ const config: Command = {
       }
       return [
         'Settings:',
-        `  workspace  ${session.workdir ?? defaultDataDir()}   where your SPLs, modules and metamodels live`,
+        `  workspace  ${session.workdir ?? defaultDataDir()}   where your lines, modules and metamodels live`,
         `  editor     ${session.editor ?? '(automatic)'}  → ${editor}`,
         `  server     ${session.baseUrl}`,
         `  theme      ${resolveTheme(process.env['LINEA_THEME'], session.theme).name}   the colours of the window (config theme lists them)`,

@@ -12,7 +12,7 @@ import { lineServerTabs, once } from './server.js';
 import { describeGraphNode, openGraphNode } from './package.js';
 import { productDetail } from './product.js';
 
-/** An SPL of your workspace: what it is made of, its products, its modules as a graph, its feature model. */
+/** A line of your workspace: what it is made of, its products, its modules as a graph, its feature model. */
 export function splDetail(session: Session, dir: string, tab?: string): DetailView {
   const name = path.basename(dir);
   const origin = readOrigin(dir);
@@ -44,8 +44,8 @@ export function splDetail(session: Session, dir: string, tab?: string): DetailVi
   const scope = once(() => lineScope(dir, name));
   return {
     kind: 'spl',
-    title: `SPL ${name}`,
-    command: `spl show ${name}`,
+    title: `Line ${name}`,
+    command: `line show ${name}`,
     ...(origin?.webUrl ? { webUrl: origin.webUrl } : {}),
     ...(tab ? { tab } : {}),
     tabs: [
@@ -58,7 +58,7 @@ export function splDetail(session: Session, dir: string, tab?: string): DetailVi
               label: 'Modules',
               load: async () => {
                 const graph = await lineGraph(workdir, dir);
-                if (graph.nodes.length <= 1) return { empty: `${name} uses no modules or metamodels yet. Add one with: spl add <module>` };
+                if (graph.nodes.length <= 1) return { empty: `${name} uses no modules or metamodels yet. Add one with: line add <module>` };
                 return {
                   graph: { graph, describe: (node: GraphNode) => describeGraphNode(workdir, node), open: (node: { type: string }) => (node.type === 'spl' ? Promise.resolve({ kind: 'message' as const, text: `${name} is the root of this graph.`, tone: 'dim' as const }) : openGraphNode(workdir, node as never)) },
                 };

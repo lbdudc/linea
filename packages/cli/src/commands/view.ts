@@ -7,7 +7,7 @@ import type { Command } from './types.js';
 
 const MAX_BYTES = 1_000_000;
 
-/** The file a word means: a path from where you are, or from the root of the SPL, product or package you are in. */
+/** The file a word means: a path from where you are, or from the root of the line, product or package you are in. */
 function resolveFile(cwd: string, word: string): string | undefined {
   const folder = findContext(cwd);
   const roots = [cwd, folder.product?.dir, folder.line?.dir, folder.package?.dir].filter((d): d is string => Boolean(d));
@@ -38,7 +38,7 @@ const view: Command = {
     const named = at[1]!;
     const line = at[2] ? Number(at[2]) : undefined;
     const file = resolveFile(session.cwd ?? process.cwd(), named) ?? (fs.existsSync(word) ? path.resolve(word) : undefined);
-    if (!file) throw new Error(`No file "${named}" here. A path from where you are, or from the root of the SPL or product you are in.`);
+    if (!file) throw new Error(`No file "${named}" here. A path from where you are, or from the root of the line or product you are in.`);
     if (fs.statSync(file).isDirectory()) return `${displayPath(file)} is a folder. open ${named} shows it in your editor; the code panel (Ctrl+O) lists its files.`;
 
     if (ctx.showFile && session.interactive) {

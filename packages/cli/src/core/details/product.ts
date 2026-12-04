@@ -8,19 +8,20 @@ import { isModularLine, localProductDir, readLocalProductSpec } from '../workspa
 import { productScope } from '../api/server.js';
 import { once, productServerTabs } from './server.js';
 import { textLines } from './text.js';
+import { selectedFeatures } from '../selection.js';
 
-/** A product of an SPL of your workspace: what it was made with, its models. */
+/** A product of a line of your workspace: what it was made with, its models. */
 export function productDetail(session: Session, lineDir: string, name: string, tab?: string): DetailView {
   const dir = localProductDir(lineDir, name);
   const origin = readOrigin(dir);
   const spec = fs.existsSync(path.join(dir, '.linea', 'spec.json')) ? readLocalProductSpec(dir) : undefined;
-  const features = Array.isArray(spec?.features) ? (spec!.features as string[]) : [];
+  const features = selectedFeatures(dir, spec);
   const rows: DialogRow[] = [
     ...(spec ? [{ label: 'version', value: `v${spec.basicData?.version ?? '?'}`, tone: 'info' as const }] : []),
-    { label: 'SPL', value: path.basename(lineDir) },
+    { label: 'Line', value: path.basename(lineDir) },
     { label: 'folder', value: dir },
     ...(spec ? [{ label: 'languages', value: spec.basicData?.languages?.length ? spec.basicData.languages.join(', ') : '—' }, { label: 'features', items: features }] : [{ label: 'spec', value: 'none yet: LINEA has not generated it (product features selects them)', tone: 'dim' as const }]),
-    origin ? { label: 'LINEA', value: origin.webUrl, tone: 'ok' } : { label: 'LINEA', value: 'not there yet (push the SPL, then get it)', tone: 'dim' },
+    origin ? { label: 'LINEA', value: origin.webUrl, tone: 'ok' } : { label: 'LINEA', value: 'not there yet (push the line, then get it)', tone: 'dim' },
   ];
   const tabs: DetailTab[] = [staticTab('overview', 'Overview', { rows })];
   if (isModularLine(lineDir)) {

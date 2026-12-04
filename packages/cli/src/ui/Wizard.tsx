@@ -8,7 +8,7 @@ import { theme } from './theme.js';
 import { toneColor } from './Dialog.js';
 
 /**
- * The guided way to make an SPL, a module or a metamodel (`spl new` with no name): the kind (as in the web interface), the name, what
+ * The guided way to make a line, a module or a metamodel (`line new` with no name): the kind (as in the web interface), the name, what
  * it is made of or needs (with the dependency graph drawn as you choose), and a review that ends in the command it runs, so that
  * the next one can be typed. Esc goes back a step (and out of the first).
  */
@@ -24,9 +24,9 @@ export interface WizardCandidate {
 }
 
 export const SPL_KINDS: { kind: 'modular' | 'project' | 'plain'; title: string; hint: string; sketch: string }[] = [
-  { kind: 'modular', title: 'Modular', hint: 'made of modules: each brings its features, its code and the metamodels it needs', sketch: '[module] [module] [module] ─▶ ■ SPL ─▶ products' },
-  { kind: 'project', title: 'Project', hint: 'a feature model plus the metamodels you choose (a data model, sensors…)', sketch: '[metamodel] [metamodel] ─▶ ■ SPL ─▶ products' },
-  { kind: 'plain', title: 'Plain', hint: 'a feature model and nothing else; add to it later', sketch: '■ SPL (feature model) ─▶ products' },
+  { kind: 'modular', title: 'Modular', hint: 'made of modules: each brings its features, its code and the metamodels it needs', sketch: '[module] [module] [module] ─▶ ■ line ─▶ products' },
+  { kind: 'project', title: 'Project', hint: 'a feature model plus the metamodels you choose (a data model, sensors…)', sketch: '[metamodel] [metamodel] ─▶ ■ line ─▶ products' },
+  { kind: 'plain', title: 'Plain', hint: 'a feature model and nothing else; add to it later', sketch: '■ line (feature model) ─▶ products' },
 ];
 
 const NAME = /^[A-Za-z0-9_.-]+$/;
@@ -34,7 +34,7 @@ type Step = 'kind' | 'name' | 'contents' | 'review';
 
 export function Wizard(props: {
   mode: WizardMode;
-  /** names already taken (an SPL, or a package of that kind) */
+  /** names already taken (a line, or a package of that kind) */
   taken: readonly string[];
   /** the server is wanted and signed in: it is made on LINEA, from what the git host has */
   online: boolean;
@@ -57,7 +57,7 @@ export function Wizard(props: {
 
   const kind = () => SPL_KINDS[kindAt()]!.kind;
   const needsContents = () => (props.mode === 'spl' ? kind() !== 'plain' : true);
-  /** what can be chosen: modules for a modular SPL, metamodels for a project; for a package, what it can require */
+  /** what can be chosen: modules for a modular line, metamodels for a project; for a package, what it can require */
   const pool = createMemo(() => {
     if (props.mode === 'product') return props.candidates;
     const wanted = props.mode === 'spl' ? (kind() === 'modular' ? 'module' : 'metamodel') : props.mode === 'metamodel' ? 'metamodel' : undefined;
@@ -72,7 +72,7 @@ export function Wizard(props: {
   const toggle = (value: string) => setChosen((c) => (c.includes(value) ? c.filter((v) => v !== value) : [...c, value]));
   const command = (): string => {
     const list = chosen().join(',');
-    if (props.mode === 'spl') return `spl new ${name()} --kind ${kind()}${chosen().length ? ` --${kind() === 'modular' ? 'modules' : 'metamodels'} ${list}` : ''}`;
+    if (props.mode === 'spl') return `line new ${name()} --kind ${kind()}${chosen().length ? ` --${kind() === 'modular' ? 'modules' : 'metamodels'} ${list}` : ''}`;
     if (props.mode === 'product') return `product new ${name()}${chosen().length ? ` --features ${list}` : ''}`;
     return `${props.mode} new ${name()}${chosen().length ? ` --requires ${list}` : ''}`;
   };
@@ -84,7 +84,7 @@ export function Wizard(props: {
     if (s === 'name') {
       const n = name().trim();
       if (!NAME.test(n)) return setError('Use letters, digits, "_", "-" and "." only.');
-      if (props.taken.includes(n)) return setError(`There is a ${props.mode === 'spl' ? 'SPL' : props.mode} called ${n} already.`);
+      if (props.taken.includes(n)) return setError(`There is a ${props.mode === 'spl' ? 'line' : props.mode} called ${n} already.`);
       setName(n);
       return setStep(needsContents() ? 'contents' : 'review');
     }
@@ -126,7 +126,7 @@ export function Wizard(props: {
   const windowStart = () => Math.max(0, Math.min(cursor() - Math.floor(rowsMax() / 2), shown().length - rowsMax()));
 
   const title = () =>
-    props.mode === 'spl' ? 'New SPL' : props.mode === 'module' ? 'New module' : props.mode === 'product' ? 'New product' : 'New metamodel';
+    props.mode === 'spl' ? 'New line' : props.mode === 'module' ? 'New module' : props.mode === 'product' ? 'New product' : 'New metamodel';
   const steps = (): Step[] => (props.mode === 'spl' ? ['kind', 'name', ...(needsContents() ? (['contents'] as Step[]) : []), 'review'] : ['name', 'contents', 'review']);
   const subject = () => (props.mode === 'product' ? 'features it selects' : props.mode === 'spl' ? (kind() === 'modular' ? 'modules' : 'metamodels') : props.mode === 'metamodel' ? 'metamodels it requires' : 'modules and metamodels it requires');
 
@@ -179,7 +179,7 @@ export function Wizard(props: {
 
       <Show when={step() === 'name'}>
         <box flexDirection="column" marginTop={1}>
-          <text fg={theme.muted}>{`Name of the ${props.mode === 'spl' ? `${kind()} SPL` : props.mode}:`}</text>
+          <text fg={theme.muted}>{`Name of the ${props.mode === 'spl' ? `${kind()} line` : props.mode}:`}</text>
           <box flexDirection="row" border borderStyle="rounded" borderColor={error() ? theme.error : theme.border} paddingLeft={1}>
             <text fg={theme.brand}>{'❯ '}</text>
             <input
@@ -213,7 +213,7 @@ export function Wizard(props: {
               <text fg={theme.faint}>
                 {pool().length === 0
                   ? props.mode === 'product'
-                    ? 'This SPL has no features besides its root yet. Enter to go on without.'
+                    ? 'This line has no features besides its root yet. Enter to go on without.'
                     : props.online
                     ? 'The git host has none yet. Publish one first (module publish <name> --to <group>), or Enter to go on without.'
                     : 'None in your workspace yet (module new <name>). Enter to go on without.'

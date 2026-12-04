@@ -28,7 +28,7 @@ const MAX_LINES = 1500;
 const FIRST = ['spl.json', '.linea/module.json', 'metamodel.json', 'package.json', 'README.md'];
 
 /**
- * The right panel: the files of the thing selected (an SPL, product, module or metamodel) and the file you pick. From its folder
+ * The right panel: the files of the thing selected (a line, product, module or metamodel) and the file you pick. From its folder
  * when it is here, from its repository on the git host when it is not. It only looks: `open` and the editor are for changing.
  * A search (Ctrl+F) finds files by name and, for what is here, lines by their text.
  */
@@ -310,7 +310,7 @@ export function CodePanel(props: {
           </text>
         </box>
       </box>
-      <Show when={props.target} fallback={<text fg={theme.faint}>{'Click an SPL, product, module or metamodel to see its code.'}</text>}>
+      <Show when={props.target} fallback={<text fg={theme.faint}>{'Click a line, product, module or metamodel to see its code.'}</text>}>
         <Show when={repo()}>
           <text fg={theme.faint}>{`on the git host · ${clip(repo() ?? '', inner() - 16)}`}</text>
         </Show>

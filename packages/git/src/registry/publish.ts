@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { forgetPackageTags } from '../packages/gitlab-source.js'
 import path from 'node:path'
@@ -34,19 +35,34 @@ interface FileToPublish {
   content: Buffer
 }
 
+/** what says where a copy came from: it is of this machine, not of the package */
+const LOCAL_ONLY = new Set(['.linea/origin.json'])
+
 const filesOf = (folder: string, prefix = ''): FileToPublish[] =>
   fs.readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
-    if (SKIPPED.has(entry.name)) return []
+    if (SKIPPED.has(entry.name) || LOCAL_ONLY.has(`${prefix}${entry.name}`)) return []
     const full = path.join(folder, entry.name)
     return entry.isDirectory() ? filesOf(full, `${prefix}${entry.name}/`) : [{ path: `${prefix}${entry.name}`, content: fs.readFileSync(full) }]
   })
+
+/** In a git copy, each file as git would commit it (`core.autocrlf` leaves CRLF on disk on Windows): publishing changes no line ending. */
+const asCommitted = (folder: string, files: FileToPublish[]): FileToPublish[] => {
+  if (!files.length || !fs.existsSync(path.join(folder, '.git'))) return files
+  const hashed = spawnSync('git', ['hash-object', '-w', '--stdin-paths'], { cwd: folder, input: files.map((file) => file.path).join('\n'), encoding: 'utf8', windowsHide: true })
+  const shas = hashed.status === 0 ? hashed.stdout.trim().split(/\r?\n/) : []
+  if (shas.length !== files.length) return files
+  return files.map((file, i) => {
+    const blob = spawnSync('git', ['cat-file', 'blob', shas[i]!], { cwd: folder, windowsHide: true, maxBuffer: 256 * 1024 * 1024 })
+    return blob.status === 0 ? { ...file, content: blob.stdout } : file
+  })
+}
 
 /** Where a package refers to another by `../../metamodels/x` (a sibling folder of a sibling folder), a host without groups needs `../x`. */
 const flatten = (reference: string): string => reference.replace(/^\.\.\/\.\.\/(?:metamodels|modules)\//, '../')
 
 /** The files of a package, with the references of its manifest as the host writes them. */
 const filesFor = (kind: PackageKind, folder: string, flat: boolean): FileToPublish[] =>
-  filesOf(folder).map((file) => {
+  asCommitted(folder, filesOf(folder)).map((file) => {
     if (file.path !== KIND_DEFINITIONS[kind].manifest || !flat) return file
     const manifest = JSON.parse(file.content.toString('utf8'))
     const map = (record: Record<string, string> | undefined): Record<string, string> =>

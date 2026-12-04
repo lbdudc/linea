@@ -16,20 +16,13 @@ function headline(state: GuideState): { title: string; detail: string } {
     const c = state.line;
     return {
       title: c.name,
-      detail: `SPL${c.branch ? ` · ${c.branch}` : ''}${c.changes ? ` · ${c.changes} change${c.changes === 1 ? '' : 's'}` : ''}${c.linked ? '' : ' · only on this machine'}`,
+      detail: `line${c.branch ? ` · ${c.branch}` : ''}${c.changes ? ` · ${c.changes} change${c.changes === 1 ? '' : 's'}` : ''}${c.linked ? '' : ' · only on this machine'}`,
     };
   }
   if (state.pkg) return { title: state.pkg.name, detail: state.pkg.kind };
   return { title: 'Software product lines', detail: 'build them, check them, ship them: here and on LINEA' };
 }
 
-const host = (url: string): string => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-};
 
 export function Welcome(props: { version: string; session: Session; state: GuideState; tips: Tip[] }) {
   const head = () => headline(props.state);

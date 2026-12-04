@@ -92,7 +92,7 @@ export function setLauncher(fn: typeof launcher.start): () => void {
   };
 }
 
-/** The `.code-workspace` of an SPL: itself and the modules and metamodels of the workspace it uses, as folders. */
+/** The `.code-workspace` of a line: itself and the modules and metamodels of the workspace it uses, as folders. */
 export function codeWorkspace(opts: { name: string; folders: { name: string; path: string }[] }): string {
   return JSON.stringify(
     {

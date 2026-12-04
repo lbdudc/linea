@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Every SPL that is made of modules or metamodels needs the feature metamodel (and `common`, which it needs) in the workspace. They
+ * Every line that is made of modules or metamodels needs the feature metamodel (and `common`, which it needs) in the workspace. They
  * come from your git host (`get`); on a machine that has the metamodels repository checked out (`LINEA_METAMODELS_DIR`) they are
  * copied from there, so a new workspace works offline at once.
  */
@@ -28,16 +28,4 @@ export function seedFeatureMetamodel(workdir: string): string[] {
     copied.push(name);
   }
   return copied;
-}
-
-/** Says what to do when the feature metamodel is not in the workspace (after trying to copy it). */
-export function requireFeatureMetamodel(workdir: string): void {
-  if (hasFeatureMetamodel(workdir)) return;
-  seedFeatureMetamodel(workdir);
-  if (hasFeatureMetamodel(workdir)) return;
-  throw new Error(
-    'Every SPL of modules or metamodels needs the feature metamodel in your workspace, and it is not there. ' +
-      'Get it from your git host: metamodel list --remote shows it (featuremodel), then: get <its location>. ' +
-      '(With the metamodels repository checked out, set LINEA_METAMODELS_DIR and it is copied for you.)',
-  );
 }

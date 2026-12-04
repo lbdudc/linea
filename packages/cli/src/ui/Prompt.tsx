@@ -8,7 +8,7 @@ import { findContext } from '../core/context.js';
 import { listLocalLines, listLocalProducts } from '../core/workspace.js';
 import { commandOfTip, EVERYDAY, rankCommands, type Tip } from '../core/guide.js';
 import { describePlace, placesFrom } from '../core/places.js';
-import { refreshRemoteSplNames, remoteCatalog, remoteSplNames } from '../core/remote.js';
+import { refreshRemoteSplNames, remoteCatalog, remoteSplNames, remoteSplSummaries } from '../core/remote.js';
 import { listLocalPackages } from '../core/workspace.js';
 import { brief, clip } from './style.js';
 import { flagsOf } from '../core/flags.js';
@@ -70,13 +70,13 @@ interface Named {
   hint?: string;
 }
 
-/** The products of the SPL you are in. */
+/** The products of the line you are in. */
 function productsHere(cwd: string): Named[] {
   const line = findContext(cwd).line;
   return line ? listLocalProducts(line.dir).map((p) => ({ name: p.name, hint: `product of ${line.name}` })) : [];
 }
 
-/** Where `cd` goes, by name: the products of the SPL you are in, the SPLs of the workspace, its modules and metamodels; and `..` from inside one. */
+/** Where `cd` goes, by name: the products of the line you are in, the lines of the workspace, its modules and metamodels; and `..` from inside one. */
 function placesNear(cwd: string, workdir: string): Named[] {
   const folder = findContext(cwd);
   const inside = folder.product || folder.line || folder.package;
@@ -84,6 +84,24 @@ function placesNear(cwd: string, workdir: string): Named[] {
 }
 
 /** What `get` can bring: what LINEA has (once it has answered) and what is here, the ones still to get first. */
+/** What `get` takes by where it is: your lines on LINEA, as `gitlab:group/project` or their address, and the packages of the git host. */
+function placesToGet(partial: string): Named[] {
+  const address = /^https?:/i.test(partial);
+  const scheme = /^github:/i.test(partial) ? 'github' : 'gitlab';
+  const lines = remoteSplSummaries().flatMap((l): Named[] => {
+    if (!l.webUrl) return [];
+    if (address) return [{ name: l.webUrl, hint: `line ${l.name} on LINEA` }];
+    try {
+      return [{ name: `${scheme}:${new URL(l.webUrl).pathname.replace(/^\/+|\/+$/g, '')}`, hint: `line ${l.name} on LINEA` }];
+    } catch {
+      return [];
+    }
+  });
+  if (address) return lines;
+  const { modules, metamodels } = remoteCatalog();
+  return [...lines, ...modules.map((m) => ({ name: m.location, hint: 'module on the git host' })), ...metamodels.map((m) => ({ name: m.location, hint: 'metamodel on the git host' }))];
+}
+
 function splsToGet(cwd: string, workdir: string, remote: readonly string[]): Named[] {
   const here = new Set(listLocalLines(findContext(cwd).workspace ?? workdir).map((l) => l.name));
   const onLinea = new Set(remote);
@@ -96,15 +114,17 @@ function splsToGet(cwd: string, workdir: string, remote: readonly string[]): Nam
 
 const basename = (location: string): string => location.replace(/^(file|gitlab|github):/, '').split('/').pop() ?? location;
 
-/** The names a command takes as its first word, by what it is about (the SPLs and packages of your workspace, the host's, the SPL's own modules). */
-function argSuggestions(cmd: NonNullable<ReturnType<typeof getCommand>>, partial: string, where: { cwd: string; workdir: string }): Named[] | undefined {
+/** The names a command takes as its first word, by what it is about (the lines and packages of your workspace, the host's, the line's own modules). */
+function argSuggestions(cmd: NonNullable<ReturnType<typeof getCommand>>, where: { cwd: string; workdir: string }): Named[] | undefined {
   const root = findContext(where.cwd).workspace ?? where.workdir;
   const packages = (kind: 'module' | 'metamodel'): Named[] => listLocalPackages(root).filter((p) => p.kind === kind).map((p) => ({ name: p.name, hint: `${kind} v${p.version}${p.description ? ` · ${p.description}` : ''}` }));
   const host = (kind: 'modules' | 'metamodels'): Named[] => remoteCatalog()[kind].map((m) => ({ name: m.location, hint: `${kind === 'modules' ? 'module' : 'metamodel'} on the git host` }));
+  const hostByName = (kind: 'modules' | 'metamodels'): Named[] => remoteCatalog()[kind].map((m) => ({ name: m.name, hint: `${kind === 'modules' ? 'module' : 'metamodel'} on the git host · ${m.location}` }));
   if (cmd.choices) return cmd.choices.map((c) => ({ name: c, hint: '' }));
+  if (cmd.name === 'check') return [...productsHere(where.cwd), ...listLocalLines(root).map((l) => ({ name: l.name, hint: 'line' })), ...packages('module'), ...packages('metamodel')];
   switch (cmd.arg) {
     case 'line':
-      return listLocalLines(root).map((l) => ({ name: l.name, hint: `SPL · ${l.dir}` }));
+      return listLocalLines(root).map((l) => ({ name: l.name, hint: `line · ${l.dir}` }));
     case 'module':
       return packages('module');
     case 'metamodel':
@@ -112,11 +132,11 @@ function argSuggestions(cmd: NonNullable<ReturnType<typeof getCommand>>, partial
     case 'module+':
       return [...packages('module'), ...host('modules')];
     case 'hostmodule':
-      return host('modules');
+      return hostByName('modules');
     case 'hostmetamodel':
-      return host('metamodels');
+      return hostByName('metamodels');
     case 'splmodule': {
-      // what the SPL you are in uses, as it names it
+      // what the line you are in uses, as it names it
       const line = findContext(where.cwd).line;
       if (!line) return [];
       try {
@@ -129,8 +149,8 @@ function argSuggestions(cmd: NonNullable<ReturnType<typeof getCommand>>, partial
     case 'target': {
       const line = findContext(where.cwd).line;
       return [
-        ...(line ? [{ name: 'fm', hint: 'the feature model of this SPL' }, ...productsHere(where.cwd)] : []),
-        ...listLocalLines(root).map((l) => ({ name: l.name, hint: 'SPL' })),
+        ...(line ? [{ name: 'fm', hint: 'the feature model of this line' }, ...productsHere(where.cwd)] : []),
+        ...listLocalLines(root).map((l) => ({ name: l.name, hint: 'line' })),
         ...packages('module'),
         ...packages('metamodel'),
       ];
@@ -142,7 +162,7 @@ function argSuggestions(cmd: NonNullable<ReturnType<typeof getCommand>>, partial
   }
 }
 
-/** The command a line starts with, by the longest name (`spl new`, then `spl`), and how many words its name has. */
+/** The command a line starts with, by the longest name (`line new`, then `spl`), and how many words its name has. */
 export function commandOf(words: readonly string[]): { cmd: NonNullable<ReturnType<typeof getCommand>>; n: number } | undefined {
   for (const n of [2, 1]) {
     if (words.length < n) continue;
@@ -175,8 +195,9 @@ function flagSuggestions(cmd: NonNullable<ReturnType<typeof getCommand>>, words:
 function namedSuggestions(cmd: string, partial: string, items: Named[], lead = ''): Suggestion[] {
   const p = partial.toLowerCase();
   const matches = items.filter((it) => it.name.toLowerCase().includes(p));
-  // what starts with it comes before what only contains it
-  matches.sort((x, y) => Number(y.name.toLowerCase().startsWith(p)) - Number(x.name.toLowerCase().startsWith(p)));
+  // what is it exactly first, then what starts with it, then what only contains it
+  const rank = (name: string): number => (name.toLowerCase() === p ? 2 : name.toLowerCase().startsWith(p) ? 1 : 0);
+  matches.sort((x, y) => rank(y.name) - rank(x.name));
   return matches.slice(0, 30).map((it) => ({ label: it.name, insert: `${lead}${cmd} ${it.name} `, token: it.name, ...(it.hint ? { hint: it.hint } : {}) }));
 }
 
@@ -205,17 +226,17 @@ function fileSuggestions(cmd: string, partial: string, lead = ''): Suggestion[] 
 }
 
 /**
- * What to offer for what is typed. A command is plain text (`spl list`); a leading `/` is only a way to ask for the whole menu, and is
+ * What to offer for what is typed. A command is plain text (`line list`); a leading `/` is only a way to ask for the whole menu, and is
  * kept in what is inserted when it was typed. Nothing is offered for an empty line.
  */
-function buildSuggestions(value: string, tips: Tip[], where: { cwd: string; workdir: string; remote: readonly string[] }): { list: Suggestion[]; token: string } {
+export function buildSuggestions(value: string, tips: Tip[], where: { cwd: string; workdir: string; remote: readonly string[] }): { list: Suggestion[]; token: string } {
   const slash = value.startsWith('/');
   const lead = slash ? '/' : '';
   const text = slash ? value.slice(1) : value;
   if (!slash && text.trim() === '') return { list: [], token: '' };
   const lower = text.toLowerCase();
 
-  // still naming the command: `spl l` and `spl ` (its verbs) as well as `sp`
+  // still naming the command: `line l` and `line ` (its verbs) as well as `li`
   const named = commandSuggestions(lower, tips, lead);
   if (named.length) return { list: named, token: lower };
 
@@ -232,10 +253,10 @@ function buildSuggestions(value: string, tips: Tip[], where: { cwd: string; work
     if (!cmd || (!cmd.arg && !cmd.choices)) continue;
     const partial = words[n] ?? '';
     const canonical = cmd.name;
-    const taken = argSuggestions(cmd, partial, where);
+    const taken = argSuggestions(cmd, where);
     if (taken) return { list: namedSuggestions(canonical, partial, taken, lead), token: partial };
     if (cmd.arg === 'place') return { list: namedSuggestions(canonical, partial, placesNear(where.cwd, where.workdir), lead), token: partial };
-    if (cmd.arg === 'spl') return { list: namedSuggestions(canonical, partial, splsToGet(where.cwd, where.workdir, where.remote), lead), token: partial };
+    if (cmd.arg === 'spl') return { list: namedSuggestions(canonical, partial, /^(gitlab:|github:|https?:)/i.test(partial) ? placesToGet(partial) : splsToGet(where.cwd, where.workdir, where.remote), lead), token: partial };
     if (cmd.arg === 'product') return { list: namedSuggestions(canonical, partial, productsHere(where.cwd), lead), token: partial };
     return { list: fileSuggestions(canonical, partial, lead), token: partial };
   }
@@ -262,11 +283,11 @@ export function Prompt(props: {
   const [histIdx, setHistIdx] = createSignal(-1);
   let inputRef: InputRenderable | undefined;
 
-  // the SPLs LINEA has are asked for in the background the first time `get ` is typed signed in, and offered when they arrive
+  // the lines LINEA has are asked for in the background the first time `get ` is typed signed in, and offered when they arrive
   const [remoteTick, setRemoteTick] = createSignal(0);
   createEffect(() => {
     const v = value().replace(/^\//, '');
-    if (props.signedIn && v.includes(' ') && getCommand(v.split(' ')[0]!.toLowerCase())?.arg === 'spl') {
+    if (props.signedIn && v.includes(' ') && commandOf(v.trim().split(/\s+/))?.cmd.arg === 'spl') {
       void refreshRemoteSplNames().then(() => setRemoteTick((t) => t + 1));
     }
   });

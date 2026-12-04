@@ -26,12 +26,12 @@ describe('resolveNamed', () => {
   });
 
   it('reports no match by name', () => {
-    expect(resolveNamed(items, 'Gamma', 'SPL')).toEqual({ error: 'No SPL matching "Gamma".' });
+    expect(resolveNamed(items, 'Gamma', 'line')).toEqual({ error: 'No line matching "Gamma".' });
   });
 
   it('reports ambiguous duplicate names instead of silently picking one', () => {
-    expect(resolveNamed(items, 'Beta', 'SPL')).toEqual({
-      error: 'Multiple SPLs named "Beta" — use its number or id.',
+    expect(resolveNamed(items, 'Beta', 'line')).toEqual({
+      error: 'Multiple lines named "Beta" — use its number or id.',
     });
   });
 });

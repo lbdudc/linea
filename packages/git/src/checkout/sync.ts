@@ -133,12 +133,14 @@ export async function pullCheckout ({ dir, helper, onProgress }: { dir: string, 
   const before = repoState(dir)
   const changesAndBehind = Boolean(changedCount(before) && before.behind)
   const url = readOrigin(dir)?.webUrl ?? ''
+  const head = git(dir, ['rev-parse', 'HEAD']).stdout.trim()
   const res = await gitAsync(dir, [...credentialOptions(url, helper), 'pull', '--ff-only', '--progress'], { ...(onProgress ? { onProgress } : {}) })
   if (res.status !== 0) {
     const said = withoutCredentials((res.stderr || res.stdout).trim())
     return { outcome: 'failed', commits: 0, changesAndBehind, said, denied: isAuthFailure(said) }
   }
-  return { outcome: before.behind ? 'updated' : 'current', commits: before.behind, changesAndBehind }
+  const commits = head ? Number(git(dir, ['rev-list', '--count', `${head}..HEAD`]).stdout.trim()) || 0 : 0
+  return { outcome: commits ? 'updated' : 'current', commits, changesAndBehind }
 }
 
 /** Asks the host what is new, without changing anything here (`git fetch`). */
@@ -224,12 +226,14 @@ const copyTree = (from: string, to: string, skip: (name: string) => boolean): nu
   return copied
 }
 
+const isProduct = (dir: string): boolean => fs.existsSync(path.join(dir, '.linea', 'spec.json'))
+
 /**
- * Local files that are not part of an SPL when it is uploaded: a repository's own, caches, installed packages, and products (they
- * are repositories of their own).
+ * Local files that are not part of what is uploaded: a repository's own, installed packages, and in an SPL its `.linea` (what is made
+ * here) and its products (they are repositories of their own). A product's `.linea` is the product: its spec and its models.
  */
-const notUploaded = (lineDir: string, name: string): boolean =>
-  name === '.git' || name === '.linea' || name === 'node_modules' || fs.existsSync(path.join(lineDir, name, '.linea', 'spec.json'))
+const notUploaded = (dir: string, name: string): boolean =>
+  name === '.git' || name === 'node_modules' || (name === '.linea' && !isProduct(dir)) || isProduct(path.join(dir, name))
 
 /**
  * A folder made here becomes the checkout of a repository the host just made for it (with the scaffold of an SPL): what is here goes
@@ -252,7 +256,7 @@ export async function adoptFolder ({ dir, url, name, helper, onProgress }: { dir
     gitOk(dir, ['checkout', '--quiet', '--', '.'])
     configureCredentials(dir, url, helper)
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.isDirectory() && fs.existsSync(path.join(dir, entry.name, '.linea', 'spec.json'))) excludeFromGit(dir, `/${entry.name}/`)
+      if (entry.isDirectory() && isProduct(path.join(dir, entry.name))) excludeFromGit(dir, `/${entry.name}/`)
     }
     return { copied, defaultBranch }
   } finally {

@@ -15,7 +15,7 @@ async function workspace() {
 }
 
 describe('browse, reveal, copy (with --print: what they would do)', () => {
-  it('browse gives the page on LINEA when the SPL came from there, and its repository with --repo', async () => {
+  it('browse gives the page on LINEA when the line came from there, and its repository with --repo', async () => {
     const { session, dir } = await workspace();
     writeOrigin(dir, {
       kind: 'spl',

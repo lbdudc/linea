@@ -10,7 +10,6 @@ import { gitConfigOf, hostLabel } from '../core/git.js';
 import { checkGitAccess, cloneUrlOf, credentialOptions, gitAsync } from '../core/gitops.js';
 import { runLoopbackOAuth } from '../oauth/loopback.js';
 import type { LoginResponse, PublicConfig } from '../core/types.js';
-import { commandNamed } from './lookup.js';
 import type { Command, CommandContext } from './types.js';
 
 export type HostId = NonNullable<PublicConfig['provider']>;
@@ -135,7 +134,7 @@ async function usePersonalToken(ctx: CommandContext, cfg: PublicConfig, token: s
       );
     }
   }
-  return `${name} (${cfg.url}) accepted the token${repos[0] ? ' for its API and for git, through the credential helper too' : ' for its API (it has no SPL repository to try git on yet)'}: get, push and the registry use it from now on.`;
+  return `${name} (${cfg.url}) accepted the token${repos[0] ? ' for its API and for git, through the credential helper too' : ' for its API (it has no line repository to try git on yet)'}: get, push and the registry use it from now on.`;
 }
 
 /** Waits between polls; a test replaces it. */
@@ -171,10 +170,6 @@ export async function runDeviceFlow(ctx: CommandContext, host: HostId, purpose: 
 }
 
 /** The remotes the server has on, with what each can sign in with, for a message. */
-export function remotesText(cfg: PublicConfig): string {
-  return (cfg.hosts ?? []).map((h) => h.id).join(', ') || (cfg.provider ?? 'none');
-}
-
 const login: Command = {
   name: 'login',
   summary: 'Sign in to the LINEA server (browser, code, token or password)',
@@ -289,7 +284,7 @@ const logout: Command = {
 };
 
 /** Where git access comes from, in words. */
-function gitAccessText(session: { baseUrl: string }): string {
+function gitAccessText(): string {
   const git = storedGit();
   if (process.env['LINEA_GIT_TOKEN'] || process.env['GITLAB_TOKEN'] || process.env['GITHUB_TOKEN']) return 'from the environment';
   return git ? `${hostLabel(git.provider)} as ${git.username} (${git.source === 'token' ? 'your personal token' : 'given by LINEA'})` : `none (login, or login --token <token or file>)`;
@@ -327,7 +322,7 @@ const whoami: Command = {
     } else {
       lines.push('  signed in:  no' + (modeOf(s) === 'server' ? '   (login)' : ''));
     }
-    lines.push(`  git access: ${gitAccessText(s)}`);
+    lines.push(`  git access: ${gitAccessText()}`);
     return lines.join('\n');
   },
 };
@@ -339,16 +334,4 @@ export function keepRemotes(ctx: CommandContext, answer: { hosts?: string[]; act
   ctx.updateSession({ user });
 }
 
-/** The old name of `remote` / `remote use`. */
-const profile: Command = {
-  name: 'profile',
-  hidden: true,
-  summary: 'Same as remote',
-  usage: 'profile [gitlab|github|local]',
-  run: async (ctx) => {
-    const wanted = ctx.args.find((arg) => !arg.startsWith('-'));
-    return commandNamed(wanted ? 'remote use' : 'remote').run(ctx);
-  },
-};
-
-export const authCommands: Command[] = [login, logout, whoami, profile];
+export const authCommands: Command[] = [login, logout, whoami];

@@ -164,8 +164,8 @@ const errorHandlers = {
     AlreadyExistentUserError: (res) => {
       res.status(409).json({ error: 'error_messages.already_existent_user' });
     },
-    AlreadyExistentLineError: (res) => {
-      res.status(409).json({ error: 'error_messages.already_existent_line' });
+    AlreadyExistentLineError: (res, err) => {
+      res.status(409).json({ error: 'error_messages.already_existent_line', ...(err.line ? { name: err.line.name, webUrl: err.line.webUrl } : {}) });
     },
     AlreadyExistentProductError: (res) => {
       res.status(409).json({ error: 'error_messages.already_existent_product' });

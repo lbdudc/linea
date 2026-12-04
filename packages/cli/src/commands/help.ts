@@ -5,10 +5,10 @@ import { flagsOf, GLOBAL_FLAGS } from '../core/flags.js';
 import { contextLine } from '../core/mode.js';
 import { KEYS_HELP, keysDialog } from '../ui/keys.js';
 
-/** The groups `help` shows, in order: a name is a command on its own, or a noun whose verbs follow it (`spl` → `spl list|show|…`). */
+/** The groups `help` shows, in order: a name is a command on its own, or a noun whose verbs follow it (`spl` → `line list|show|…`). */
 export const GROUPS: { title: string; names: string[] }[] = [
   { title: 'Shortcuts', names: ['get', 'status', 'push', 'open', 'view', 'check', 'generate', 'cd'] },
-  { title: 'SPLs', names: ['spl'] },
+  { title: 'Lines', names: ['line'] },
   { title: 'Products', names: ['product'] },
   { title: 'Feature model', names: ['fm'] },
   { title: 'Modules', names: ['module', 'metamodel'] },
@@ -39,7 +39,7 @@ function wrap(label: string, labelWidth: number, items: string[], sep: string, w
   return lines.map((l, i) => `${i === 0 ? label.padEnd(labelWidth) : ' '.repeat(labelWidth)}${l}`);
 }
 
-/** The verbs of one noun, as `spl list|show|new`; two nouns with the same verbs (`module`, `metamodel`) share the row. */
+/** The verbs of one noun, as `line list|show|new`; two nouns with the same verbs (`module`, `metamodel`) share the row. */
 function nounRows(names: string[], byNoun: Map<string, Command[]>): string[] {
   const items: string[] = [];
   const done = new Set<string>();
@@ -90,7 +90,7 @@ export function commandReference(): string {
 
 /** `help`, `help <command>`, `<command> --help`: the same text wherever it is asked for. */
 export function helpText(words: string[], session: Session, columns = 96): string {
-  const shown = visibleCommands();
+  const shown = visibleCommands().filter((c) => session.interactive || !c.windowOnly);
   if (words.length) {
     const lower = words.map((a) => a.replace(/^\//, '').toLowerCase());
     const exact = getCommand(lower.join(' ')) ?? getCommand(lower[0]!);
@@ -103,7 +103,7 @@ export function helpText(words: string[], session: Session, columns = 96): strin
   const state = guideState(session);
   const tips = tipsFor(state);
   const out: string[] = [contextLine(session), ''];
-  const where = state.product ? `in the product ${state.product.name}` : state.line ? `in the SPL ${state.line.name}` : state.pkg ? `in the ${state.pkg.kind} ${state.pkg.name}` : 'outside an SPL';
+  const where = state.product ? `in the product ${state.product.name}` : state.line ? `in the line ${state.line.name}` : state.pkg ? `in the ${state.pkg.kind} ${state.pkg.name}` : 'outside a line';
   out.push(`Start here (${where}):`);
   const tw = Math.min(34, Math.max(...tips.map((t) => t.command.length)) + 2);
   for (const t of tips.slice(0, 4)) out.push(`  ${t.command.padEnd(tw)}${t.why}`);
@@ -126,7 +126,7 @@ export function helpText(words: string[], session: Session, columns = 96): strin
   }
   const rest = [...new Set(shown.map((c) => noun(c)))].filter((n) => !listed.has(n));
   if (rest.length) out.push(...wrap('Other', titleWidth + 2, rest, ' · ', columns).map((l) => `  ${l}`));
-  out.push('', 'Shortcuts act on where you are; the same verbs exist under each noun (spl check, product open, module get…).', 'help <command> explains one · <command> --help too · Tab completes · ? lists the keys');
+  out.push('', 'Shortcuts act on where you are; the same verbs exist under each noun (line check, product open, module get…).', session.interactive ? 'help <command> explains one · <command> --help too · Tab completes · ? lists the keys' : 'help <command> explains one · <command> --help too · linea with no command opens the window');
   return out.join('\n');
 }
 
@@ -135,14 +135,15 @@ const help: Command = {
   aliases: ['h'],
   summary: 'List the commands, or explain one',
   usage: 'help [command]',
-  examples: ['help', 'help spl', 'help spl new'],
+  examples: ['help', 'help spl', 'help line new'],
+  flags: ['--markdown (every command, as markdown)'],
   run: ({ args, session }) => (args.includes('--markdown') ? commandReference() : helpText(args, session)),
 };
 
 const keys: Command = {
   name: 'keys',
   aliases: ['?'],
-  summary: 'Show keyboard shortcuts',
+  summary: 'The keyboard shortcuts of the window',
   usage: 'keys',
   run: ({ dialog }) => {
     if (!dialog) return KEYS_HELP;
@@ -155,6 +156,7 @@ const clear: Command = {
   name: 'clear',
   aliases: ['cls'],
   summary: 'Clear the screen',
+  windowOnly: 'Your shell clears its own (clear, cls).',
   run: ({ clear: doClear }) => {
     doClear();
     return '';
@@ -165,6 +167,7 @@ const exit: Command = {
   name: 'exit',
   aliases: ['quit', 'q'],
   summary: 'Quit linea',
+  windowOnly: 'A command in a shell ends by itself.',
   run: ({ exit: doExit }) => {
     doExit();
     return 'Bye.';

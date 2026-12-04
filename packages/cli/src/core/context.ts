@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Where the current folder is, the way git knows which repository you are in: a workspace (`.linea/workspace.json`), an SPL (it
- * has `spl.json`, or `src/platform`) and, inside an SPL, a product (`<spl>/<product>/.linea/spec.json`).
+ * Where the current folder is, the way git knows which repository you are in: a workspace (`.linea/workspace.json`), a line (it
+ * has `spl.json`, or `src/platform`) and, inside a line, a product (`<spl>/<product>/.linea/spec.json`).
  */
 export interface FolderContext {
   workspace?: string;
@@ -39,11 +39,11 @@ export function findContext(start: string): FolderContext {
     child = dir;
     dir = parent;
   }
-  // a product folder is not an SPL of its own: it was found as the child of the line, nothing else to do
+  // a product folder is not a line of its own: it was found as the child of the line, nothing else to do
   return ctx;
 }
 
-/** A folder becomes a workspace: the place the modules and metamodels of an SPL are looked for. */
+/** A folder becomes a workspace: the place the modules and metamodels of a line are looked for. */
 export function initWorkspace(dir: string): string {
   const abs = path.resolve(dir);
   fs.mkdirSync(path.join(abs, '.linea'), { recursive: true });

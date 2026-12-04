@@ -100,7 +100,7 @@ describe('login --token', () => {
   it('uses a personal access token (given as a file, never printed) for the git host the server says it is on', async () => {
     const host = await startGitlabDouble();
     try {
-      // an SPL of yours is there, so git can be tried on it, as `get` will use it
+      // a line of yours is there, so git can be tried on it, as `get` will use it
       host.seedProject({ name: 'gis', groupName: 'team', topics: ['spl'] });
       routes['/api/users/config'] = { clientId: 'x', url: host.url, redirectUri: 'http://x/login', provider: 'gitlab' };
       process.env['LINEA_ENTRY'] = path.resolve(import.meta.dir, '../src/index.tsx'); // git runs this program as its credential helper

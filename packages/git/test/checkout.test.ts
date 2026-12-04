@@ -97,9 +97,9 @@ describe('a checkout, from clone to push', () => {
     commit(theirs, 'x.txt', 'x\n')
     gitOk(theirs, ['push', '--quiet', 'origin', 'main'])
     await new Promise((resolve) => setTimeout(resolve, 10))
-    // the host moved and has not been asked: a fetch tells git, a pull both asks and joins
+    // the host moved and has not been asked: the pull asks, joins, and says what it brought
     const pulled = await pullCheckout({ dir: mine, helper: NO_HELPER })
-    expect(pulled).toMatchObject({ outcome: 'current', commits: 0 }) // behind is known only after a fetch: the pull brings it in
+    expect(pulled).toMatchObject({ outcome: 'updated', commits: 1 })
     expect(fs.existsSync(path.join(mine, 'x.txt'))).toBe(true)
 
     // diverged: a commit of mine and one of theirs

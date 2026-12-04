@@ -2,7 +2,7 @@ import type { DialogRow, DialogSpan } from '../commands/types.js';
 import type { DepGraph, GraphNode } from './depgraph.js';
 
 /**
- * What a detail dialog shows, as data: a thing (an SPL, a product, a module, a metamodel, or an item of one: a merge request, an
+ * What a detail dialog shows, as data: a thing (a line, a product, a module, a metamodel, or an item of one: a merge request, an
  * issue, a pipeline) with tabs, each tab loaded the first time it is looked at. The dialog (`ui/DetailDialog.tsx`) only draws
  * and moves through it; everything it shows is made here and in `core/details/*`, where it can be tested without a window.
  */

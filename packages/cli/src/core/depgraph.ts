@@ -1,7 +1,7 @@
 import type { DialogSpan, DialogTone } from '../commands/types.js';
 
 /**
- * What an SPL's modules resolve to, as a graph: the SPL, the modules (chosen, or brought in by others), the metamodels, and who
+ * What a line's modules resolve to, as a graph: the line, the modules (chosen, or brought in by others), the metamodels, and who
  * requires what. The same model as the web interface's composition graph (`compositionGraph.js` of the client), drawn with
  * box-drawing characters in layers from left to right, or as a tree when it does not fit the width.
  */
@@ -16,7 +16,7 @@ export interface GraphNode {
   label: string;
   version: string | null;
   status: NodeStatus;
-  /** the range the SPL (or the person) chose for it */
+  /** the range the line (or the person) chose for it */
   range: string | null;
 }
 
@@ -24,7 +24,7 @@ export interface GraphEdge {
   source: string;
   target: string;
   cycle: boolean;
-  /** another path already says it (the SPL chose A and B, and B needs A): not drawn */
+  /** another path already says it (the line chose A and B, and B needs A): not drawn */
   redundant: boolean;
 }
 
@@ -37,7 +37,7 @@ export interface DepGraph {
 export interface GraphInput {
   splName: string;
   packages?: readonly { kind: 'module' | 'metamodel'; name: string; version?: string | null; location: string; requiredBy?: readonly string[] }[];
-  /** what the SPL (or the form) chose directly: location -> range */
+  /** what the line (or the form) chose directly: location -> range */
   chosen?: Record<string, string>;
   /** the messages of a check that failed: one may name a circular requirement */
   messages?: readonly string[];
@@ -88,7 +88,7 @@ export function buildDepGraph(input: GraphInput): DepGraph {
       range: chosen[p.location] ?? null,
     });
   }
-  // chosen, but the check did not resolve it: it hangs from the SPL as it is
+  // chosen, but the check did not resolve it: it hangs from the line as it is
   for (const [location, range] of Object.entries(chosen)) {
     if (nodes.has(location)) continue;
     nodes.set(location, { id: location, type: 'module', label: nameOf(location), version: null, status: 'unresolved', range });
@@ -144,7 +144,7 @@ const TONE: Record<NodeStatus, DialogTone> = { spl: 'brand', chosen: 'ok', missi
 const labelOf = (n: GraphNode): string => `${n.label}${n.version ? ` v${n.version}` : ''}${n.range && n.range !== '*' && n.type !== 'spl' ? ` ${n.range}` : ''}`;
 
 export const LEGEND: DialogSpan[] = [
-  { text: '■ SPL', tone: 'brand' },
+  { text: '■ line', tone: 'brand' },
   { text: '  ● chosen module', tone: 'ok' },
   { text: '  ◆ brought in', tone: 'info' },
   { text: '  ○ metamodel', tone: 'plain' },
@@ -153,7 +153,7 @@ export const LEGEND: DialogSpan[] = [
 
 const MARK: Record<NodeStatus, string> = { spl: '■', chosen: '●', missing: '◆', resolved: '○', unresolved: '!', cycle: '✗' };
 
-/** The layer of each node: the longest path from the SPL, so an arrow only ever joins neighbouring layers. */
+/** The layer of each node: the longest path from the line, so an arrow only ever joins neighbouring layers. */
 function layersOf(graph: DepGraph): Map<string, number> {
   const rank = new Map<string, number>([[SPL_ID, 0]]);
   const out = new Map<string, string[]>();
@@ -231,7 +231,7 @@ function drawLayers(graph: DepGraph, width: number, selected?: string): Laid | u
     height = Math.max(height, y - 1);
     x += colW[i]! + gaps[i]!;
   });
-  // the SPL sits level with the middle of what it feeds, when that is possible
+  // the line sits level with the middle of what it feeds, when that is possible
   const grid: Cell[][] = Array.from({ length: height }, () => Array.from({ length: total }, () => ({ ch: ' ', tone: 'plain' as DialogTone })));
   const put = (r: number, c: number, ch: string, tone: DialogTone, sel = false): void => {
     if (grid[r]?.[c]) grid[r]![c] = { ch, tone, ...(sel ? { sel } : {}) };
@@ -312,7 +312,7 @@ function drawLayers(graph: DepGraph, width: number, selected?: string): Laid | u
   return { lines: [...rows, ...(back.length ? [[], ...back.map((b) => [{ text: `  ✗ ${b.text}`, tone: b.tone }])] : [])], hits };
 }
 
-/** The graph as an indented tree: what the SPL needs, and what that needs; a package seen before is only named again. */
+/** The graph as an indented tree: what the line needs, and what that needs; a package seen before is only named again. */
 function drawTree(graph: DepGraph, selected?: string): Laid {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const out = new Map<string, string[]>();

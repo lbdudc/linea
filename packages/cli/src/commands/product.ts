@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { NAME_PATTERN } from '@lbdudc/linea-core';
 import { flagString, parseFlags } from '../core/args.js';
 import { splalm } from '../core/client.js';
 import { productDetail } from '../core/details/product.js';
-import { changedCount, readOrigin, repoState } from '../core/gitops.js';
-import { isModularLine, seedLocalProductModels } from '../core/workspace.js';
+import { changedCount, pendingProductsOf, readOrigin, repoState } from '../core/gitops.js';
+import { seedLocalProductModels } from '../core/workspace.js';
 import {
   createLocalProduct,
   deleteLocalProduct,
@@ -16,19 +17,18 @@ import {
   localProductDir,
   readLocalProductSpec,
   renameLocalProduct,
-  updateLocalProduct,
 } from '../core/workspace.js';
 import type { GenerateResult, ProductConflicts, SplalmLog } from '../core/types.js';
 import { displayPath } from '../core/workdir.js';
 import { isRepo } from '../core/gitops.js';
 import type { Command, Session } from './types.js';
 import { online } from '../core/mode.js';
-import { describeProductModels } from './modules.js';
-import { writeProductSelection } from '../core/selection.js';
-import { requireLine, resolveProductName, workdirOf } from './util.js';
+import { describeProductModels, hasPackages, refreshComposedModel } from './modules.js';
+import { selectedFeatures, writeProductSelection } from '../core/selection.js';
+import { requireLine, resolveProductName, table, workdirOf } from './util.js';
 
 /**
- * The products of the SPL you are in, as folders. Everything here reads and writes those folders; LINEA gets the result with `push`.
+ * The products of the line you are in, as folders. Everything here reads and writes those folders; LINEA gets the result with `push`.
  * What only the server can do (`generate --remote`, the logs and conflicts of its generations) takes the product's id from where
  * it was cloned from.
  */
@@ -36,23 +36,25 @@ import { requireLine, resolveProductName, workdirOf } from './util.js';
 const previews = (session: Session, ...segments: string[]): string => path.join(workdirOf(session), '.previews', ...segments);
 
 const assertNotLineDir = (dir: string): void => {
-  if (isLocalLineDir(dir)) throw new Error(`Refusing to write into "${dir}": it is an SPL. Pick a different path.`);
+  if (isLocalLineDir(dir)) throw new Error(`Refusing to write into "${dir}": it is a line. Pick a different path.`);
 };
 
 const list: Command = {
   name: 'product list',
-  summary: 'The products of the SPL you are in',
+  summary: 'The products of the line you are in',
   usage: 'product list [search]',
   run: ({ session, args, data }) => {
     const lineDir = requireLine(session);
     const all = listLocalProducts(lineDir).filter((p) => !args[0] || p.name.includes(args[0]));
-    const rows = all.map((p) => ({ name: p.name, version: p.version, here: fs.existsSync(localProductDir(lineDir, p.name)) }));
+    const pending = pendingProductsOf(lineDir);
+    const rows = all.map((p) => ({ name: p.name, version: p.version, here: fs.existsSync(localProductDir(lineDir, p.name)), pending: pending.includes(p.name) }));
     data?.(rows);
     if (!rows.length) return `No products${args[0] ? ` matching "${args[0]}"` : ''} in ${path.basename(lineDir)}. Make one with: product new <name>`;
-    const width = Math.max(...rows.map((r) => r.name.length));
     return [
       `Products of ${path.basename(lineDir)} (${rows.length}):`,
-      ...rows.map((r) => `  ${r.name.padEnd(width)}  v${r.version ?? '—'}${r.here ? '' : `   not here: get ${path.basename(lineDir)}:${r.name}`}`),
+      ...table(rows.map((r) => [r.name, `v${r.version ?? '—'}`, !r.here ? 'not here' : r.pending ? 'not on LINEA yet' : ''])),
+      ...(rows.some((r) => r.pending) ? ['', 'push, signed in, makes on LINEA what is not there yet'] : []),
+      ...(rows.some((r) => !r.here) ? ['', `get ${path.basename(lineDir)}:<product> brings one that is not here`] : []),
     ].join('\n');
   },
 };
@@ -60,6 +62,7 @@ const list: Command = {
 const show: Command = {
   name: 'product show',
   where: 'both',
+  worksHere: true,
   summary: 'One product: features, models, and its merge requests on LINEA',
   description: 'One product: its features, languages, version, models, and what LINEA says of its merge requests',
   usage: 'product show [product] [--tab overview|models]',
@@ -73,61 +76,52 @@ const show: Command = {
     const dir = localProductDir(lineDir, name);
     const origin = readOrigin(dir);
     if (!fs.existsSync(path.join(dir, '.linea', 'spec.json'))) {
-      return [`Product: ${name}`, `  Folder:    ${displayPath(dir)}`, `  SPL:       ${path.basename(lineDir)}`, '  Spec:      none yet: LINEA has not generated it (select its features on LINEA, or here: product features)', `  LINEA:     ${origin ? origin.webUrl : '—'}`].join('\n');
+      return [`Product: ${name}`, `  Folder:    ${displayPath(dir)}`, `  Line:      ${path.basename(lineDir)}`, '  Spec:      none yet: LINEA has not generated it (select its features on LINEA, or here: product features)', `  LINEA:     ${origin ? origin.webUrl : '—'}`].join('\n');
     }
     const spec = readLocalProductSpec(dir);
     const lines = [
       `Product: ${spec.basicData?.name} (v${spec.basicData?.version})`,
       `  Folder:    ${displayPath(dir)}`,
-      `  SPL:       ${path.basename(lineDir)}`,
+      `  Line:      ${path.basename(lineDir)}`,
       `  Languages: ${spec.basicData?.languages?.length ? spec.basicData.languages.join(', ') : '—'}`,
-      `  Features:  ${(Array.isArray(spec.features) ? spec.features : []).join(', ') || '(none)'}`,
-      `  LINEA:     ${origin ? origin.webUrl : 'not there yet (push the SPL, then get it)'}`,
+      `  Features:  ${selectedFeatures(dir, spec).join(', ') || '(none)'}`,
+      `  LINEA:     ${origin ? origin.webUrl : 'not there yet (push the line, then get it)'}`,
     ];
-    // what the SPL's modules ask of a product, and what the host says of its open merge requests: when there is something to say
-    if (isModularLine(lineDir)) lines.push('', await describeProductModels(session, name));
+    // what the line's modules ask of a product, and what the host says of its open merge requests: when there is something to say
+    if (hasPackages(lineDir)) lines.push('', await describeProductModels(session, name));
     const merge = origin?.productId && online(session) ? await mergeRequestsOf(origin.productId) : undefined;
     if (merge) lines.push('', merge);
     return lines.join('\n');
   },
 };
 
-/** A product from a spec (the parsed JSON), in the SPL you are in. For one made of modules, with a starting model of each metamodel. */
+/** A product from a spec (the parsed JSON), in the line you are in. For one made of modules, with a starting model of each metamodel. */
 export async function createProductFromSpec(session: Session, raw: unknown): Promise<string> {
   const lineDir = requireLine(session);
+  const name = (raw as { basicData?: { name?: unknown } })?.basicData?.name;
+  if (typeof name === 'string' && name && !NAME_PATTERN.test(name)) throw new Error(`Invalid product name ${JSON.stringify(name)}: allowed characters are [a-zA-Z0-9_.-].`);
+  const taken = typeof name === 'string' ? listLocalProducts(lineDir).find((p) => p.name.toLowerCase() === name.toLowerCase()) : undefined;
+  if (taken) throw new Error(`${path.basename(lineDir)} already has a product "${taken.name}"${taken.name === name ? '' : ' (names are the same whatever their case)'}: pick another name.`);
+  await refreshComposedModel(workdirOf(session), lineDir);
   const created = createLocalProduct({ lineDir, spec: raw });
-  const seeded = await seedLocalProductModels(path.dirname(lineDir), lineDir, created.dir);
-  // the selection model is where the features are chosen now: it starts from what the spec asks for
-  const asked = (created.spec as { features?: string[] }).features ?? [];
-  if (asked.length) writeProductSelection(lineDir, created.dir, asked);
+  let seeded: string[];
+  try {
+    seeded = await seedLocalProductModels(path.dirname(lineDir), lineDir, created.dir);
+    // the selection model is where the features are chosen now: it starts from what the spec asks for
+    const asked = (created.spec as { features?: string[] }).features ?? [];
+    if (asked.length) writeProductSelection(lineDir, created.dir, asked);
+  } catch (e) {
+    // a product is made whole or not at all: half of one would only be in the way of trying again
+    try {
+      deleteLocalProduct(lineDir, created.name);
+    } catch {
+      /* what could not be undone is still there; the error below is what matters */
+    }
+    throw e;
+  }
   const models = seeded.length ? ` Starting models: ${seeded.join(', ')}: edit them and check ${created.name}.` : '';
   return `✓ Created ${created.name} at ${displayPath(created.dir)}.${models} Next: generate ${created.name}`;
 }
-
-const update: Command = {
-  name: 'product update',
-  hidden: true,
-  summary: "Replace a product's spec with a file (product features changes the selection)",
-  usage: 'product update <product> <spec.json>',
-  arg: 'product',
-  run: ({ session, args }) => {
-    const lineDir = requireLine(session);
-    const [first, second] = args.filter((a) => !a.startsWith('-'));
-    // inside a product the name is filled in, so the file is the only word that is left
-    const [target, file] = second ? [first, second] : [undefined, first];
-    if (!file) return 'Usage: product update <product> <spec.json>';
-    if (!fs.existsSync(file)) throw new Error(`File not found: ${file}`);
-    let raw: unknown;
-    try {
-      raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch (e) {
-      throw new Error(`Could not parse ${file} as JSON: ${(e as Error).message}`);
-    }
-    const name = resolveProductName(lineDir, target);
-    const { spec } = updateLocalProduct({ lineDir, name, spec: raw });
-    return `✓ Updated ${name} (v${spec.basicData?.version}).`;
-  },
-};
 
 const rename: Command = {
   name: 'product rename',
@@ -151,11 +145,12 @@ const del: Command = {
   summary: 'Delete a product from this machine (irreversible)',
   description: 'Delete a product from this machine (irreversible). LINEA keeps its own copy',
   usage: 'product delete <product> --yes',
+  flags: ['--yes (really delete it)'],
   arg: 'product',
   run: ({ session, args }) => {
     const lineDir = requireLine(session);
     const name = resolveProductName(lineDir, args.find((a) => !a.startsWith('-')));
-    if (!args.includes('--yes')) return `This permanently deletes the product "${name}" from this machine. Re-run with --yes to confirm.`;
+    if (!args.includes('--yes')) return `✗ This deletes the product ${name} from this machine (${displayPath(localProductDir(lineDir, name))}) and cannot be undone. Run it again with --yes: product delete ${name} --yes`;
     const onLinea = Boolean(readOrigin(localProductDir(lineDir, name)));
     deleteLocalProduct(lineDir, name);
     return `✓ Deleted "${name}" from this machine.${onLinea ? ' It is still on LINEA: delete it there in the web interface.' : ''}`;
@@ -169,7 +164,7 @@ export function remoteProductId(session: Session, name: string | undefined): str
   const lineDir = requireLine(session);
   const product = resolveProductName(lineDir, name);
   const id = readOrigin(localProductDir(lineDir, product))?.productId;
-  if (!id) throw new Error(`${product} is not on LINEA yet (it was not cloned from there). Push the SPL, then: get ${path.basename(lineDir)}:${product}`);
+  if (!id) throw new Error(`${product} is not on LINEA yet (it was not cloned from there). Push the line, then: get ${path.basename(lineDir)}:${product}`);
   return id;
 }
 
@@ -264,20 +259,6 @@ async function mergeRequestsOf(productId: string): Promise<string | undefined> {
     return undefined;
   }
 }
-
-const conflicts: Command = {
-  name: 'product conflicts',
-  hidden: true,
-  summary: 'The open and conflicting merge requests of a product on LINEA (product show has them too)',
-  usage: 'product conflicts [product]',
-  requiresAuth: true,
-  arg: 'product',
-  run: async ({ session, args }) => {
-    const c = (await splalm.get(`/api/products/${remoteProductId(session, args.find((a) => !a.startsWith('-')))}/conflicts`)) as ProductConflicts;
-    if (c.conflictingMRs > 0) return `! ${c.conflictingMRs} conflicting merge request(s) of ${c.openMRs} open.`;
-    return c.openMRs > 0 ? `${c.openMRs} open merge request(s), none conflicting.` : 'No open merge requests.';
-  },
-};
 
 // ---------------------------------------------------------------- the deployment of a version
 
@@ -461,4 +442,4 @@ const deployment: Command = {
   },
 };
 
-export const productCommands: Command[] = [list, show, update, rename, del, generate, logs, conflicts, pipeline, changes, rollback, deployment];
+export const productCommands: Command[] = [list, show, rename, del, generate, logs, pipeline, changes, rollback, deployment];

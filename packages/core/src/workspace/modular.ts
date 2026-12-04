@@ -7,7 +7,7 @@ import { type MetamodelInfo } from '../modules/metamodels/engine.js'
 import { metamodelPath } from '../modules/metamodels/layout.js'
 import { listOfferedModels, type OfferedModel } from '../modules/metamodels/offered.js'
 import { LOCK_PATH, METAMODEL_MANIFEST_PATH, MODULE_MANIFEST_PATH, SPL_MANIFEST_PATH, parseLock, parseMetamodelManifest, parseModuleManifest, parseSplManifest, serializeLock, serializeSplManifest } from '../modules/packages/manifests.js'
-import { createFsFiles, createFsPackageSource, createMemoryPackageSource, withOverlay } from '../modules/packages/source.js'
+import { createFsFiles, createMemoryPackageSource, withOverlay } from '../modules/packages/source.js'
 import { checkProduct } from '../modules/products/check.js'
 import { deriveModularProduct, deriveModularProductToZip } from '../modules/products/derive.js'
 import { seedProductModels } from '../modules/products/seed.js'
@@ -154,7 +154,7 @@ export interface LocalContext {
 async function resolveLocalContext(workdir: string, lineDir: string, modules?: Record<string, string>): Promise<LocalContext> {
   const { spl: saved, lock } = readSpl(lineDir)
   const spl: SplManifest = modules ? { ...saved, modules } : saved
-  const resolved = await resolveSpl({ spl, source: packageSourceOf(createFsPackageSource({ root: workdir })), lock })
+  const resolved = await resolveSpl({ spl, source: packageSourceOf(workdir), lock })
   return { resolved, spl, files: createFsFiles({ dir: lineDir }) }
 }
 
@@ -291,7 +291,7 @@ export async function checkLocalPackage(workdir: string, kind: PackageKind, name
   const pkg = listLocalPackages(workdir).find((p) => p.kind === kind && p.name === name)
   if (!pkg) throw new InvalidArgumentError(`No ${kind} "${name}" in ${path.join(workdir, DIRS[kind])}`)
 
-  let source: PackageSource = packageSourceOf(createFsPackageSource({ root: workdir }))
+  let source: PackageSource = packageSourceOf(workdir)
   let spl: SplManifest = { name: 'check', version: '0.0.0', kind: 'modular', metamodels: {}, modules: { [location]: `^${pkg.version}` } }
   if (kind === 'metamodel') {
     const overlay = createMemoryPackageSource({
@@ -333,7 +333,7 @@ export async function updateLocalLineLock(workdir: string, lineDir: string, only
     if (!Object.keys(lock.packages).some(matches)) throw new InvalidArgumentError(`"${only}" is not in the lockfile of this SPL`)
     keep = { ...lock, packages: Object.fromEntries(Object.entries(lock.packages).filter(([location]) => !matches(location))) }
   }
-  const resolved = await resolveSpl({ spl, source: packageSourceOf(createFsPackageSource({ root: workdir })), lock: keep })
+  const resolved = await resolveSpl({ spl, source: packageSourceOf(workdir), lock: keep })
   const report = await checkSpl({ resolved, spl: createFsFiles({ dir: lineDir }), createEngine })
   if (!report.ok) throw new ModuleCheckError('The newest versions do not fit together', report.diagnostics)
 

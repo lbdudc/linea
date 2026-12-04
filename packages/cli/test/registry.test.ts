@@ -3,7 +3,7 @@ import { getCommand, allCommands, visibleCommands, resolveCommand, NOUNS } from 
 
 describe('command registry', () => {
   it('resolves the commands people use, by name', () => {
-    for (const name of ['help', 'login', 'get', 'push', 'status', 'open', 'check', 'generate', 'cd', 'spl new', 'spl list', 'product new', 'fm show', 'module publish']) {
+    for (const name of ['help', 'login', 'get', 'push', 'status', 'open', 'check', 'generate', 'cd', 'line new', 'line list', 'product new', 'fm show', 'module publish']) {
       expect(getCommand(name)?.name).toBe(name);
     }
   });
@@ -22,38 +22,38 @@ describe('command registry', () => {
 
   it('has no modes and no old names: a command acts on the folder you are in, and on LINEA when it says so', () => {
     for (const c of allCommands()) expect(c).not.toHaveProperty('modes');
-    for (const old of ['lines', 'use', 'newline', 'create', 'model', 'products', 'zip', 'health', 'ask', 'agents', 'run', 'clone', 'pull', 'link', 'web', 'repo']) {
+    for (const old of ['lines', 'use', 'newline', 'create', 'model', 'products', 'zip', 'health', 'ask', 'agents', 'run', 'clone', 'pull', 'link', 'web', 'repo', 'profile', 'line modules', 'product models', 'product conflicts', 'product update', 'fm edit']) {
       expect(getCommand(old)).toBeUndefined();
     }
   });
 
-  it('keeps what was folded into another command working, but out of the lists', () => {
-    const folded = ['spl modules', 'product models', 'product conflicts', 'product update', 'fm edit', 'module clone', 'metamodel clone'];
+  it('keeps the commands other commands run out of the lists', () => {
+    const folded = ['module clone', 'metamodel clone', 'fm metric', 'browse', 'reveal', 'copy', 'terminal', 'server'];
     const listed = visibleCommands().map((c) => c.name);
     for (const name of folded) {
       expect(getCommand(name)?.hidden).toBe(true);
       expect(listed).not.toContain(name);
     }
-    for (const name of ['spl show', 'product show', 'open', 'get']) expect(listed).toContain(name);
+    for (const name of ['line show', 'product show', 'open', 'get']) expect(listed).toContain(name);
   });
 
   it('asks to be signed in only for what only the server can do', () => {
     const needing = allCommands().filter((c) => c.requiresAuth).map((c) => c.name).sort();
-    expect(needing).toEqual(['admin namespaces', 'admin reconcile', 'product changes', 'product conflicts', 'product deployment', 'product logs', 'product pipeline', 'product rollback']);
+    expect(needing).toEqual(['admin namespaces', 'admin reconcile', 'product changes', 'product deployment', 'product logs', 'product pipeline', 'product rollback']);
   });
 
   it('takes the longest name, and says what a noun can do when the verb is wrong', () => {
-    expect(resolveCommand(['spl', 'list'])).toMatchObject({ cmd: { name: 'spl list' }, args: [] });
+    expect(resolveCommand(['line', 'list'])).toMatchObject({ cmd: { name: 'line list' }, args: [] });
     expect(resolveCommand(['product', 'show', 'shop'])).toMatchObject({ cmd: { name: 'product show' }, args: ['shop'] });
     expect(resolveCommand(['product', 'models', 'shop'])).toEqual({ error: expect.stringContaining('is now: product show') });
-    const wrong = resolveCommand(['spl', 'bogus']);
-    expect((wrong as { error: string }).error).toMatch(/Unknown: spl bogus\./);
+    const wrong = resolveCommand(['line', 'bogus']);
+    expect((wrong as { error: string }).error).toMatch(/Unknown: line bogus\./);
     expect((wrong as { error: string }).error).toContain('list, new');
     expect((wrong as { error: string }).error).toContain('add, remove');
-    expect(resolveCommand(['spl', 'lst'])).toEqual({ error: expect.stringContaining('Did you mean: spl list?') });
+    expect(resolveCommand(['line', 'lst'])).toEqual({ error: expect.stringContaining('Did you mean: line list?') });
     expect(resolveCommand(['product'])).toMatchObject({ noun: 'product' });
     expect(resolveCommand(['prodct', 'list'])).toEqual({ error: expect.stringContaining('Did you mean: product?') });
     expect(resolveCommand(['nonsense'])).toHaveProperty('error');
-    expect(NOUNS).toEqual(expect.arrayContaining(['spl', 'product', 'fm', 'module', 'metamodel']));
+    expect(NOUNS).toEqual(expect.arrayContaining(['line', 'product', 'fm', 'module', 'metamodel']));
   });
 });

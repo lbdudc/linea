@@ -4,7 +4,7 @@ import { listLocalLines, listLocalProducts, localProductDir } from './workspace.
 import { listLocalPackages } from './workspace.js';
 
 /**
- * Where `cd` can go, by name: the products of the SPL you are in, the SPLs of your workspace, and its modules and metamodels. A
+ * Where `cd` can go, by name: the products of the line you are in, the lines of your workspace, and its modules and metamodels. A
  * name is what people know things by, not the path they happen to be at.
  */
 
@@ -12,11 +12,11 @@ export interface Place {
   name: string;
   dir: string;
   kind: 'product' | 'SPL' | 'module' | 'metamodel';
-  /** for a product: the SPL it is in */
+  /** for a product: the line it is in */
   of?: string;
 }
 
-/** In the order a name is looked for: what is in the SPL you are in comes before what is anywhere in the workspace. */
+/** In the order a name is looked for: what is in the line you are in comes before what is anywhere in the workspace. */
 export function placesFrom(cwd: string, workdir: string): Place[] {
   const folder = findContext(cwd);
   const root = folder.workspace ?? workdir;
@@ -37,8 +37,8 @@ export function findPlace(places: readonly Place[], name: string): Place | undef
   return places.find((p) => p.name.toLowerCase() === wanted);
 }
 
-/** What a place is, for a hint: `product of gis`, `SPL`, `module`. */
-export const describePlace = (p: Place): string => (p.kind === 'product' ? `product of ${p.of}` : p.kind);
+/** What a place is, for a hint: `product of gis`, `Line`, `module`. */
+export const describePlace = (p: Place): string => (p.kind === 'product' ? `product of ${p.of}` : p.kind === 'SPL' ? 'line' : p.kind);
 
-/** The folder one level up (`cd ..`): from a product its SPL, from an SPL or a package its workspace. */
+/** The folder one level up (`cd ..`): from a product its line, from a line or a package its workspace. */
 export const parentOf = (dir: string): string => path.dirname(dir);

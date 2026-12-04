@@ -36,26 +36,22 @@ export function gate(cmd: Command, session: Session): string | undefined {
   const where = cmd.where ?? (cmd.requiresAuth ? 'server' : 'machine');
   if (where === 'machine') return undefined;
   if (online(session)) return undefined;
-  if (where === 'both' && modeOf(session) === 'offline') return undefined;
+  if (where === 'both' && (modeOf(session) === 'offline' || cmd.worksHere)) return undefined;
   return needsServerText(cmd.name, session);
 }
 
 /** Commands that say where they are working: the line is printed before them (to stderr, so what a program reads is untouched). */
 export const showsContext = (cmd: Command): boolean => (cmd.where ?? (cmd.requiresAuth ? 'server' : 'machine')) !== 'machine';
 
-/** A flag the command does not have, with the nearest one it does: a typo should not be taken for an argument. */
+/** A flag the command does not have (with the nearest one it does): it is refused, not taken for an argument or ignored. */
 function unknownFlag(cmd: Command, args: readonly string[]): string | undefined {
   const known = [...flagsOf(cmd).map((f) => f.name), ...GLOBAL_FLAGS.map((f) => f.name)];
-  // a command that lists no flags parses its own words: it is not second-guessed
-  if (!cmd.flags?.length) return undefined;
   for (const a of args) {
     if (!/^--[a-z]/i.test(a)) continue;
     const name = a.split('=')[0]!;
     if (known.includes(name) || known.includes(name.replace(/^--no-/, '--'))) continue;
-    // only a flag that looks like a mistyped one of the command's is refused: the lists of flags may not be complete
     const near = closest(name.slice(2), known.map((k) => k.slice(2))).map((k) => `--${k}`);
-    if (!near.length) continue;
-    return `✗ ${cmd.name} has no flag ${name}. Did you mean: ${near.join(', ')}?\n  usage: ${usageOf(cmd)}`;
+    return `✗ ${cmd.name} has no flag ${name}.${near.length ? ` Did you mean: ${near.join(', ')}?` : ''}\n  usage: ${usageOf(cmd)}`;
   }
   return undefined;
 }
@@ -71,7 +67,9 @@ export async function execute(opts: {
   /** gives the command up (see `cancellable`) */
   signal?: AbortSignal;
 }): Promise<Outcome> {
-  const { rest: all, json, offline } = splitGlobals(opts.tokens);
+  // `/line list`, `line list` and `linea line list` are the same thing
+  const [first = '', ...others] = opts.tokens;
+  const { rest: all, json, offline } = splitGlobals(first.startsWith('/') ? [first.slice(1), ...others].filter(Boolean) : opts.tokens);
   const session: Session = { ...opts.session, ...(json ? { json } : {}), ...(offline ? { mode: 'offline', modeOverride: true } : {}) };
 
   // `--help` anywhere explains the command, before anything asks for a sign-in
@@ -87,6 +85,10 @@ export async function execute(opts: {
 
   const unknown = unknownFlag(cmd, args);
   if (unknown) return { code: 2, text: unknown, error: true, json };
+
+  if (cmd.windowOnly && !session.interactive) {
+    return { code: 2, text: `✗ ${cmd.name} is for the window (linea with no command opens it). ${cmd.windowOnly}`, error: true, json };
+  }
 
   const refused = gate(cmd, session);
   if (refused) return { code: 1, text: refused, error: true, json, context: contextLine(session) };
@@ -105,7 +107,7 @@ export async function execute(opts: {
       data = v;
     },
   };
-  // a command that changes the session (cd, spl new) changes the one it was given too, so the rest of the line sees it
+  // a command that changes the session (cd, line new) changes the one it was given too, so the rest of the line sees it
   const update = opts.hooks.updateSession;
   ctx.updateSession = (patch) => {
     ctx.session = { ...ctx.session, ...patch };

@@ -18,8 +18,9 @@ if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
 
 if (args[0] === 'credential') {
   // git asks for the token of the host (see core/credentialHelper.ts): no window, no sign-in, nothing else on stdout
-  const { credentialHelper, traceHelper } = await import('./core/credentialHelper.js');
+  const { credentialHelper, renewFromServer, traceHelper } = await import('./core/credentialHelper.js');
   const request = await Bun.stdin.text();
+  if (args[1] === 'get') await renewFromServer();
   const answer = credentialHelper(args[1], request);
   traceHelper(args[1], request, answer); // with LINEA_DEBUG=1: a line in ~/.linea/credential.log, to tell whether git asked at all
   process.stdout.write(answer);

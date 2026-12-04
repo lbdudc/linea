@@ -46,13 +46,13 @@ describe('did you mean', () => {
 
   it('says the nearest command, the nearest verb, where an old name went, and the nearest flag', async () => {
     expect((await sh('prodct', 'list')).err).toContain('Did you mean: product?');
-    expect((await sh('spl', 'lst')).err).toContain('Did you mean: spl list?');
+    expect((await sh('line', 'lst')).err).toContain('Did you mean: line list?');
     const moved = await sh('browse');
     expect(moved.code).toBe(2);
     expect(moved.err).toContain('is now: open --web');
     expect((await sh('fm', 'metric', 'x')).err).toContain('fm analyze --metric');
     expect((await sh('publish')).err).toContain('module publish --all');
-    const flag = await sh('spl', 'new', 'x', '--kiond', 'plain');
+    const flag = await sh('line', 'new', 'x', '--kiond', 'plain');
     expect(flag.code).toBe(2);
     expect(flag.err).toContain('Did you mean: --kind?');
   });
@@ -65,16 +65,16 @@ describe('help', () => {
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/product pipeline —/);
     expect(r.out).toMatch(/with the LINEA server only/);
-    const flags = await sh('spl', 'new', '--help');
+    const flags = await sh('line', 'new', '--help');
     expect(flags.out).toMatch(/--kind modular\|project\|plain\s+what it is made of/);
     expect(flags.out).toMatch(/Examples:/);
   });
 
   it('a noun alone lists its verbs, and the one page of help fits a screen without names touching their text', () => {
-    expect(nounHelp('spl')).toMatch(/spl graph\s+The modules/);
+    expect(nounHelp('line')).toMatch(/line graph\s+The modules/);
     const page = helpText([], { baseUrl: 'http://x.invalid', authed: false, mode: 'offline', workdir: tmp, cwd: tmp });
     expect(page.split('\n').length).toBeLessThan(30);
-    expect(page).toMatch(/spl\s+list\|/);
+    expect(page).toMatch(/line\s+list\|/);
     expect(page).toMatch(/module\|metamodel list\|/);
     for (const line of page.split('\n')) expect(line).not.toMatch(/\S{14,}[A-Z][a-z]+ [a-z]+ [a-z]+ [a-z]+/);
   });
@@ -82,7 +82,7 @@ describe('help', () => {
   it('lists none of what was folded into another command, and every listed one has a short summary', () => {
     const listed = visibleCommands().map((c) => c.name);
     for (const gone of ['browse', 'reveal', 'copy', 'terminal', 'publish', 'server', 'fm metric', 'reconcile', 'namespaces']) expect(listed).not.toContain(gone);
-    expect(listed).toEqual(expect.arrayContaining(['view', 'spl graph', 'module graph', 'metamodel graph', 'admin namespaces']));
+    expect(listed).toEqual(expect.arrayContaining(['view', 'line graph', 'module graph', 'metamodel graph', 'admin namespaces']));
     for (const c of allCommands().filter((c) => !c.hidden)) expect(c.summary.length).toBeLessThanOrEqual(75);
   });
 
@@ -93,27 +93,27 @@ describe('help', () => {
   });
 });
 
-describe('the three kinds of SPL', () => {
-  it('spl new --kind makes a modular, a project and a plain SPL; a project takes metamodels of the workspace', async () => {
+describe('the three kinds of line', () => {
+  it('line new --kind makes a modular, a project and a plain line; a project takes metamodels of the workspace', async () => {
     const ws = seededWorkspace(path.join(tmp, 'ws'));
     process.chdir(ws);
     await sh('metamodel', 'new', 'datamodel');
-    const modular = await sh('spl', 'new', 'a', '--kind', 'modular');
+    const modular = await sh('line', 'new', 'a', '--kind', 'modular');
     expect(modular.code).toBe(0);
     expect(JSON.parse(fs.readFileSync(path.join(ws, 'a', 'spl.json'), 'utf8'))).toMatchObject({ kind: 'modular' });
     process.chdir(ws);
-    const project = await sh('spl', 'new', 'b', '--kind', 'project', '--metamodels', 'datamodel');
+    const project = await sh('line', 'new', 'b', '--kind', 'project', '--metamodels', 'datamodel');
     expect(project.code).toBe(0);
-    expect(JSON.parse(fs.readFileSync(path.join(ws, 'b', 'spl.json'), 'utf8'))).toMatchObject({ kind: 'project', metamodels: { 'file:metamodels/datamodel': '*' } });
+    expect(JSON.parse(fs.readFileSync(path.join(ws, 'b', 'spl.json'), 'utf8'))).toMatchObject({ kind: 'project', metamodels: { 'file:metamodels/datamodel': expect.stringMatching(/^\^\d/) } });
     process.chdir(ws);
-    expect((await sh('spl', 'new', 'c', '--kind', 'plain')).code).toBe(0);
+    expect((await sh('line', 'new', 'c', '--kind', 'plain')).code).toBe(0);
     expect(JSON.parse(fs.readFileSync(path.join(ws, 'c', 'spl.json'), 'utf8'))).toMatchObject({ kind: 'plain' });
     process.chdir(ws);
-    expect((await sh('spl', 'new', 'd', '--kind', 'bogus')).out + (await sh('spl', 'new', 'd', '--kind', 'bogus')).err).toContain('--kind is one of');
-    const mixed = await sh('spl', 'new', 'e', '--modules', 'x', '--kind', 'plain');
+    expect((await sh('line', 'new', 'd', '--kind', 'bogus')).out + (await sh('line', 'new', 'd', '--kind', 'bogus')).err).toContain('--kind is one of');
+    const mixed = await sh('line', 'new', 'e', '--modules', 'x', '--kind', 'plain');
     expect(mixed.code).toBe(1);
-    expect(mixed.out + mixed.err).toContain('--modules is for the modular kind');
-    const ghost = await sh('spl', 'new', 'f', '--kind', 'project', '--metamodels', 'nope');
+    expect(mixed.out + mixed.err).toContain('Only a line made of modules has modules');
+    const ghost = await sh('line', 'new', 'f', '--kind', 'project', '--metamodels', 'nope');
     expect(ghost.err).toMatch(/No metamodel "nope"/);
   });
 
@@ -132,22 +132,22 @@ describe('the three kinds of SPL', () => {
     expect((await sh('module', 'new', 'bad', '--requires', 'ghost')).err).toMatch(/No module or metamodel "ghost"/);
     const text = await sh('module', 'graph', 'auth');
     expect(text.out).toMatch(/auth v0\.1\.0.*users v0\.1\.0.*datamodel/s);
-    expect(text.out).toContain('used by: no SPL of this workspace');
+    expect(text.out).toContain('used by: no line of this workspace');
   });
 
-  it('spl graph draws what an SPL uses, in boxes or as a tree', async () => {
+  it('line graph draws what a line uses, in boxes or as a tree', async () => {
     const ws = seededWorkspace(path.join(tmp, 'ws'));
     process.chdir(ws);
     await sh('module', 'new', 'users');
-    await sh('spl', 'new', 'gis', '--modules', 'users');
+    await sh('line', 'new', 'gis', '--modules', 'users');
     process.chdir(path.join(ws, 'gis'));
-    const boxes = await sh('spl', 'graph');
+    const boxes = await sh('line', 'graph');
     expect(boxes.code).toBe(0);
     expect(boxes.out).toMatch(/┌.*┐/);
     expect(boxes.out).toMatch(/■ gis.*● users/s);
-    const tree = await sh('spl', 'graph', '--tree');
+    const tree = await sh('line', 'graph', '--tree');
     expect(tree.out).toMatch(/■ gis\n.*─ ● users/);
-    const show = await sh('spl', 'show');
+    const show = await sh('line', 'show');
     expect(show.out).toContain('Graph:');
   });
 });
@@ -160,7 +160,7 @@ describe('the dependency graph', () => {
     { kind: 'metamodel' as const, name: 'datamodel', version: '1.0.0', location: 'd', requiredBy: ['u', 'm'] },
   ];
 
-  it('marks what the SPL chose, what was brought in, and leaves out an arrow another path already says', () => {
+  it('marks what the line chose, what was brought in, and leaves out an arrow another path already says', () => {
     const g = buildDepGraph({ splName: 'gis', packages, chosen: { a: '^1.0.0', m: '*' } });
     const status = Object.fromEntries(g.nodes.map((n) => [n.label, n.status]));
     expect(status).toMatchObject({ gis: 'spl', auth: 'chosen', maps: 'chosen', users: 'missing', datamodel: 'resolved' });
@@ -313,11 +313,11 @@ describe('highlighting', () => {
 describe('what you typed before', () => {
   it('is kept between runs, without repeats or secrets', () => {
     expect(loadHistory()).toEqual([]);
-    appendHistory('spl list');
-    appendHistory('spl list');
+    appendHistory('line list');
+    appendHistory('line list');
     appendHistory('login gitlab --token abc');
     appendHistory('check');
-    expect(loadHistory()).toEqual(['spl list', 'check']);
+    expect(loadHistory()).toEqual(['line list', 'check']);
   });
 });
 
@@ -335,46 +335,46 @@ describe('graph without metamodels', () => {
 });
 
 describe('the feature metamodel of a new workspace', () => {
-  it('init copies it from the metamodels repository when there is one, and an SPL of modules says how to get it when there is not', async () => {
+  it('init copies it from the metamodels repository when there is one, and a new line takes it from the git host when there is not', async () => {
     const empty = path.join(tmp, 'empty');
     fs.mkdirSync(empty);
     process.chdir(empty);
-    const saved = process.env['LINEA_METAMODELS_DIR'];
     process.env['LINEA_METAMODELS_DIR'] = path.join(tmp, 'nowhere');
-    expect((await sh('init', path.join(tmp, 'w1'))).out).toMatch(/feature metamodel is not here yet/);
+    expect((await sh('init', path.join(tmp, 'w1'))).out).toMatch(/feature metamodel is not here: a new line takes it from the git host/);
     process.chdir(path.join(tmp, 'w1'));
-    const refused = await sh('spl', 'new', 'x');
-    expect(refused.code).toBe(1);
-    expect(refused.err).toMatch(/needs the feature metamodel in your workspace.*get <its location>/);
-    expect(fs.existsSync(path.join(tmp, 'w1', 'x'))).toBe(false);
-    // a plain SPL does not need it
-    expect((await sh('spl', 'new', 'p', '--kind', 'plain')).code).toBe(0);
+    expect((await sh('line', 'new', 'x')).code).toBe(0);
+    expect(Object.keys(JSON.parse(fs.readFileSync(path.join(tmp, 'w1', 'x', 'spl.json'), 'utf8')).metamodels)).toEqual(['gitlab:linea/metamodels/featuremodel']);
 
-    process.env['LINEA_METAMODELS_DIR'] = saved;
+    const repo = path.join(tmp, 'linea-metamodels');
+    for (const name of ['common', 'featuremodel']) {
+      fs.mkdirSync(path.join(repo, 'metamodels', name), { recursive: true });
+      fs.writeFileSync(path.join(repo, 'metamodels', name, 'metamodel.json'), JSON.stringify({ name, version: '0.1.0' }));
+    }
+    process.env['LINEA_METAMODELS_DIR'] = repo;
     const made = await sh('init', path.join(tmp, 'w2'));
     expect(made.out).toMatch(/Copied the feature metamodel \(common, featuremodel\)/);
     process.chdir(path.join(tmp, 'w2'));
-    expect((await sh('spl', 'new', 'x')).code).toBe(0);
+    expect((await sh('line', 'new', 'x')).code).toBe(0);
   });
 });
 
 describe('the same verbs for every noun', () => {
   it('spl, product, module and metamodel all list, show, new, delete, check and open', () => {
     const names = new Set(visibleCommands().map((c) => c.name));
-    for (const noun of ['spl', 'product', 'module', 'metamodel']) {
+    for (const noun of ['line', 'product', 'module', 'metamodel']) {
       for (const verb of ['list', 'show', 'new', 'delete', 'check', 'open']) expect(names.has(`${noun} ${verb}`)).toBe(true);
     }
     // what is of one noun only stays under it
-    for (const name of ['spl add', 'spl update', 'product features', 'product generate', 'module publish', 'metamodel publish', 'spl graph', 'module graph']) expect(names.has(name)).toBe(true);
+    for (const name of ['line add', 'line update', 'product features', 'product generate', 'module publish', 'metamodel publish', 'line graph', 'module graph']) expect(names.has(name)).toBe(true);
   });
 
   it('a noun verb does what the bare one does where you are, and says the noun in its help', async () => {
     const ws = seededWorkspace(path.join(tmp, 'ws'));
     process.chdir(ws);
-    await sh('spl', 'new', 'gis');
+    await sh('line', 'new', 'gis');
     process.chdir(path.join(ws, 'gis'));
-    expect((await sh('spl', 'check')).out).toBe((await sh('check')).out);
-    expect((await sh('spl', 'check', '--help')).out).toMatch(/^spl check —/);
+    expect((await sh('line', 'check')).out).toBe((await sh('check')).out);
+    expect((await sh('line', 'check', '--help')).out).toMatch(/^line check —/);
     await sh('module', 'new', 'users');
     expect((await sh('module', 'delete', 'users')).out).toMatch(/Run it again with --yes/);
     expect((await sh('module', 'delete', 'users', '--yes')).out).toMatch(/Deleted module users/);

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { buildDepGraph, type DepGraph } from './depgraph.js';
 import { getLocalLineModules, listLocalPackages } from './workspace.js';
 
-/** The graph of what an SPL (modular or project) uses, from its folder and your workspace. */
+/** The graph of what a line (modular or project) uses, from its folder and your workspace. */
 export async function lineGraph(workdir: string, lineDir: string): Promise<DepGraph> {
   const view = await getLocalLineModules(workdir, lineDir);
   const chosen: Record<string, string> = {};

@@ -46,7 +46,7 @@ const CODE_MESSAGES: Record<string, string> = {
   'error_messages.basicData_object_validation': 'The product spec is missing basicData.',
   'error_messages.basicData_name_validation': 'The product name is missing or invalid.',
   'error_messages.basicData_version_format': 'The product version must be in x.y.z form.',
-  'error_messages.line_platform_not_found': 'The SPL has no platform code in GitLab yet.',
+  'error_messages.line_platform_not_found': 'The line has no platform code in GitLab yet.',
   'error_messages.no_linea_account':
     'That account has never signed in to this LINEA: sign in once with the browser (login <remote>) or a code (login <remote> --device) first; after that a token works.',
   'error_messages.device_flow_unavailable': 'This LINEA has no sign-in with a code for that remote: use the browser (login <remote>) or a token (login <remote> --token <token or file>).',
@@ -59,6 +59,8 @@ const CODE_MESSAGES: Record<string, string> = {
   'error_messages.git_host_validation': 'This LINEA does not have that remote on: remote shows the ones it has.',
   'error_messages.incorrect_credentials': 'Those credentials were not accepted.',
   'error_messages.too_many_attempts': 'Too many attempts: wait a little and try again.',
+  'error_messages.feature_model_empty':
+    "The line's feature model has only its root, no features: there is nothing to generate from. Add features to it (open fm, or edit models/featuremodel.featuremodel), run check, choose the product's features (product features <product> --add A,B), then generate.",
   'error_messages.code_validation':
     'GitLab did not send a valid authorization code — try /login again.',
   'error_messages.redirect_uri_validation':
@@ -68,6 +70,12 @@ const CODE_MESSAGES: Record<string, string> = {
 export function handleApiError(error: unknown): string {
   if (error instanceof SessionExpiredError) return '✗ Your session on the LINEA server expired. Run: login  (or add --offline to work on this machine).';
   if (error instanceof SplalmError) {
+    if (error.code === 'error_messages.already_existent_line') {
+      const { name, webUrl } = (error.details ?? {}) as { name?: string; webUrl?: string | null };
+      return name
+        ? `LINEA already has a line called "${name}"${webUrl ? ` (${webUrl})` : ''}: pick another name, or delete that one on LINEA first.`
+        : 'LINEA already has a line with that name: pick another one.';
+    }
     const known = CODE_MESSAGES[error.code];
     if (known) return known;
     const detail = error.code !== 'UNKNOWN_ERROR' ? error.code : error.message;
@@ -99,7 +107,8 @@ export function handleApiError(error: unknown): string {
     if (blob.includes('ETIMEDOUT') || blob.includes('timeout')) {
       return 'Request timed out. Generation can take several minutes.';
     }
-    return error.message;
+    // linea-core's errors carry the same codes as the server's: say them in words too
+    return CODE_MESSAGES[error.message] ?? error.message;
   }
   return String(error);
 }

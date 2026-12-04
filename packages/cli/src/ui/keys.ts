@@ -12,7 +12,7 @@ export const KEYS_HELP = [
   '  Ctrl+U     clear the current line',
   '  Ctrl+W     delete the previous word',
   '  Ctrl+L     clear the screen',
-  '  Ctrl+B     hide or show the list of SPLs, modules and metamodels (click one to select it; drag its edge to resize)',
+  '  Ctrl+B     hide or show the list of lines, modules and metamodels (click one to select it; drag its edge to resize)',
   '  Ctrl+E     use the keys on the list: ↑ ↓ move, Enter selects, ← → or Space fold a group, Esc comes back',
   '             on the list, i opens the page of what is under the cursor: tabs (Tab, ← →) for its parts, Enter opens a line, o its page in a browser',
   '  Ctrl+O     hide or show the code panel (the files of what you picked)',

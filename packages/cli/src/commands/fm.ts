@@ -5,9 +5,10 @@ import { readLocalModelAsUvl } from '../core/workspace.js';
 import { commandNamed } from './lookup.js';
 import { viewUvl } from '../core/uvlview.js';
 import type { Command, DialogRow, DialogStep, DialogTone } from './types.js';
-import { requireLine } from './util.js';
+import { refreshComposedModel } from './modules.js';
+import { requireLine, workdirOf } from './util.js';
 
-/** The feature model of the SPL you are in: its file, read and written here. LINEA gets it with `push`. */
+/** The feature model of the line you are in: its file, read and written here. LINEA gets it with `push`. */
 
 /** Names for a line of the history: the first ones, and how many more (the panel has them all). */
 const list = (v: unknown) =>
@@ -19,11 +20,12 @@ const hasMetrics = (r: Record<string, unknown>): boolean =>
 
 const show: Command = {
   name: 'fm show',
-  summary: 'The feature model of the SPL as a tree, with its constraints',
+  summary: 'The feature model of the line as a tree, with its constraints',
   usage: 'fm show [--raw]',
   flags: ['--raw (the UVL file as it is)'],
-  run: ({ session, args, dialog }) => {
+  run: async ({ session, args, dialog }) => {
     const dir = requireLine(session);
+    await refreshComposedModel(workdirOf(session), dir);
     if (args.includes('--raw')) return readLocalModelAsUvl(dir);
     const view = viewUvl(readLocalModelAsUvl(dir));
     // in the window it is a panel to read and scroll; the tree is in the history too
@@ -41,20 +43,18 @@ const show: Command = {
   },
 };
 
-const edit: Command = {
-  name: 'fm edit',
-  hidden: true,
-  summary: 'Open the feature model in your editor (open fm)',
-  usage: 'fm edit [--editor name]',
-  run: (ctx) => commandNamed('open').run({ ...ctx, args: ['fm', ...ctx.args] }),
+const ratioText = (v: unknown): string => {
+  if (typeof v === 'number') return Number.isFinite(v) ? (v === 0 || Math.abs(v) >= 0.0001 ? `${Number((v * 100).toFixed(2))}%` : v.toExponential(2)) : String(v);
+  if (Array.isArray(v)) return v.map(ratioText).join(' · ');
+  return v === undefined || v === null ? '—' : String(v);
 };
 
 function formatBdd(r: Record<string, unknown>): string {
   const skipped = Array.isArray(r['_skipped']) ? (r['_skipped'] as unknown[]) : [];
   return [
     'Feature model BDD analysis:',
-    `  Variability:   ${r['variability'] ?? '—'}`,
-    `  Homogeneity:   ${r['homogeneity'] ?? '—'}`,
+    `  Variability:   ${ratioText(r['variability'])}`,
+    `  Homogeneity:   ${ratioText(r['homogeneity'])}`,
     `  Unique feats:  ${r['uniqueFeatures'] ?? '—'}`,
     `  Variant feats: ${r['variantFeatures'] ?? '—'}`,
     skipped.length ? `  Skipped:       ${skipped.join(', ')} (model too large — see ANALYSIS_THRESHOLDS)` : '',
@@ -106,7 +106,7 @@ const analyze: Command = {
     };
 
     try {
-      await step('read the feature model', () => readLocalModelAsUvl(dir), (u) => `${u.split('\n').filter((l) => l.trim()).length} lines`);
+      await step('read the feature model', async () => (await refreshComposedModel(workdirOf(session), dir), readLocalModelAsUvl(dir)), (u) => `${u.split('\n').filter((l) => l.trim()).length} lines`);
       if (onlyBdd) {
         const r = (await step('BDD metrics', () => analyzeOffThread<FeatureModelBddAnalysis>({ kind: 'bdd', dir }, signal), () => '')) as unknown as Record<string, unknown>;
         show(bddRows(r), { text: `exit 0 · ${((Date.now() - started) / 1000).toFixed(1)}s`, tone: 'ok' });
@@ -162,7 +162,7 @@ const analyze: Command = {
         `  Leaf count:    ${r.leafNumber ?? '—'}`,
         `  Features:      ${r._featureCount} (${r._modelSize})   depth ${r.maxDepth ?? '—'}   branching ${r.averageBranchingFactor ?? '—'}`,
         ...(falseOptional.length ? [`  False optional: ${list(r.falseOptionalFeatures)}`] : []),
-        ...(variability ? [`  Variability:   ${variability['variability'] ?? '—'}   homogeneity ${variability['homogeneity'] ?? '—'}`] : []),
+        ...(variability ? [`  Variability:   ${ratioText(variability['variability'])}   homogeneity ${ratioText(variability['homogeneity'])}`] : []),
       ].join('\n');
     } catch (e) {
       if (steps.length === 0) dialog?.(null);
@@ -182,8 +182,8 @@ function bddRows(r: Record<string, unknown>): DialogRow[] {
   const ratio = (v: unknown): { ratio: number } | Record<string, never> => (typeof v === 'number' && v >= 0 && v <= 1 ? { ratio: v } : {});
   const skipped = names(r['_skipped']);
   const rows: DialogRow[] = [
-    { label: 'variability', value: count(r['variability']), ...ratio(r['variability']) },
-    { label: 'homogeneity', value: count(r['homogeneity']), ...ratio(r['homogeneity']) },
+    { label: 'variability', value: ratioText(r['variability']), ...ratio(r['variability']) },
+    { label: 'homogeneity', value: ratioText(r['homogeneity']), ...ratio(r['homogeneity']) },
     { label: 'unique features', value: count(r['uniqueFeatures']) },
     { label: 'variant features', value: count(r['variantFeatures']) },
   ];
@@ -207,4 +207,4 @@ const metric: Command = {
   },
 };
 
-export const fmCommands: Command[] = [show, edit, analyze, metric];
+export const fmCommands: Command[] = [show, analyze, metric];

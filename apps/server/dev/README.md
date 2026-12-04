@@ -95,7 +95,7 @@ Add-Content $PROFILE 'function linea { bun --no-env-file C:\Users\47852\Desktop\
 $env:LINEA_BASE_URL = "http://127.0.0.1:3000"
 
 linea login                       # opens the (fake) host's page; the dev host approves it by itself
-linea spl list                    # the SPLs of this machine and of LINEA, side by side
+linea line list                    # the SPLs of this machine and of LINEA, side by side
 linea get Gis-<id>                # the SPL and its products, as git clones, over HTTP (it prints the folder)
 cd <the folder it printed>
 linea status
@@ -107,13 +107,13 @@ linea open --web                  # the same SPL in the web interface
 linea open --repo                 # its page on the dev host
 
 # new things go where you are working: made on LINEA, and here in one step
-linea spl new demo --plain        # signed in: created on LINEA and cloned into the workspace
+linea line new demo --plain        # signed in: created on LINEA and cloned into the workspace
 cd <workspace>\demo
 linea product new first           # created on LINEA, and it appears inside demo\
-linea spl new sketch --local      # only here; `linea push` in it uploads it to LINEA later
+linea line new sketch --local      # only here; `linea push` in it uploads it to LINEA later
 ```
 
-The ids of the seeded SPLs are printed by `node dev/smoke.mjs` (`Gis-…`), and listed by `linea spl list`.
+The ids of the seeded SPLs are printed by `node dev/smoke.mjs` (`Gis-…`), and listed by `linea line list`.
 
 Without a browser (a script, CI), get a session and give it as `LINEA_TOKEN`; `whoami` keeps the git access the server hands out, and `get`, `push` and `check` work from then on:
 

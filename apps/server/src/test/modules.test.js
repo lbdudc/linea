@@ -637,3 +637,17 @@ test('studio: the files of a metamodel, the metamodels it needs, and its files s
   const mod = await packageService.create({ userId: user._id, kind: 'module', name: 'plain', namespaceId: group.id });
   await expect(packageService.studio({ userId: user._id, kind: 'module', id: mod.id })).rejects.toBeInstanceOf(PackageNotFoundError);
 });
+
+test('saving the modules of a line keeps the versions of its lockfile, and update takes the newest the ranges allow', async () => {
+  const user = await admin();
+  const { um } = await seedRegistry(user._id);
+  const line = await lineService.createLine({ userId: user._id, name: 'Updated', version: '1.0.0', description: 'x', kind: 'modular' });
+  await modularService.saveLineModules({ id: line._id, userId: user._id, modules: { [um.location]: '^0.1.0' } });
+  await packageService.publish({ userId: user._id, kind: 'module', id: um.id, bump: 'patch' });
+  const versionOf = (saved) => saved.packages.find((p) => p.kind === 'module').version;
+
+  expect(versionOf(await modularService.saveLineModules({ id: line._id, userId: user._id, modules: { [um.location]: '^0.1.0' } }))).toBe('0.1.0');
+  expect(versionOf(await modularService.saveLineModules({ id: line._id, userId: user._id, modules: { [um.location]: '^0.1.0' }, update: um.location }))).toBe('0.1.1');
+  const lock = JSON.parse(gitlabDouble().getProject(line.repoId).treeAt('main').get('linea.lock.json').toString());
+  expect(lock.packages[um.location].version).toBe('0.1.1');
+});

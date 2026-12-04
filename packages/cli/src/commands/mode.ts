@@ -19,8 +19,8 @@ const mode: Command = {
     if (!wanted) {
       return [
         contextLine(session),
-        '  server:   the LINEA server and its remotes: your SPLs there, push, pipelines  (mode server)',
-        '  offline:  this machine only: SPLs in folders, generate here, no server asked  (mode offline)',
+        '  server:   the LINEA server and its remotes: your lines there, push, pipelines  (mode server)',
+        '  offline:  this machine only: lines in folders, generate here, no server asked  (mode offline)',
         `  now:      ${modeOf(session)}${session.modeOverride ? ' (this command only)' : ''}   ·   server: ${shortServer(session.baseUrl)}   ·   --offline works for one command`,
       ].join('\n');
     }

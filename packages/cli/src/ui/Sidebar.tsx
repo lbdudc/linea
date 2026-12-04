@@ -11,12 +11,9 @@ export const SIDEBAR_MAX_WIDTH = 60;
 /** the panel needs room: below this the window is all conversation */
 export const SIDEBAR_MIN_COLUMNS = 110;
 
-/** The colours `spl list` gives to where a thing is: both green, here only amber, LINEA only blue. Not signed in, nothing is told apart. */
+/** The colours `line list` gives to where a thing is: both green, here only amber, LINEA only blue. Not signed in, nothing is told apart. */
 export const whereColor = (where: Where, signedIn: boolean): string =>
   !signedIn ? theme.muted : where === 'both' ? theme.success : where === 'here' ? theme.warn : theme.info;
-
-const whereWords: Record<Where, string> = { both: 'here + LINEA', here: 'here only', remote: 'LINEA only' };
-export const whereLabel = (where: Where): string => whereWords[where];
 
 /**
  * What makes a thing look clickable: the pointer changes over it (in the terminals that let a program ask for it) and it is
@@ -84,7 +81,7 @@ function Heading(props: { title: string; count: number; folded: boolean; onToggl
 const GROUP_MAX = 8;
 const keyOf = (e: SidebarEntry): string => `${e.kind}:${e.of ?? ''}:${e.name}`;
 /** The group of the list a thing belongs to (what a fold hides). */
-export const groupOf = (e: SidebarEntry): string => (e.kind === 'module' ? 'Modules' : e.kind === 'metamodel' ? 'Metamodels' : 'SPLs');
+export const groupOf = (e: SidebarEntry): string => (e.kind === 'module' ? 'Modules' : e.kind === 'metamodel' ? 'Metamodels' : 'Lines');
 
 /** A heading and the things under it, at most `max` of them (then `+ n more`). */
 function Group(props: {
@@ -116,8 +113,8 @@ function Group(props: {
 }
 
 /**
- * The left panel: where the things are. Each is in the colour of where it is, the way `spl list` tells: here and on LINEA, only
- * here, only on LINEA. The SPL you are in is marked and its products hang under it. A click selects a thing: it goes there if it
+ * The left panel: where the things are. Each is in the colour of where it is, the way `line list` tells: here and on LINEA, only
+ * here, only on LINEA. The line you are in is marked and its products hang under it. A click selects a thing: it goes there if it
  * is here, and its code is shown if it is only on LINEA.
  */
 export interface SidebarAction {
@@ -134,7 +131,7 @@ export function Sidebar(props: {
   onSelect: (entry: SidebarEntry) => void;
   /** the buttons at the bottom */
   actions: SidebarAction[];
-  /** the groups that are folded (`SPLs`, `Modules`, `Metamodels`) */
+  /** the groups that are folded (`lines`, `Modules`, `Metamodels`) */
   folded: ReadonlySet<string>;
   onToggleFold: (group: string) => void;
   /** the keys are for the list: ↑ ↓ move, Enter selects, ← → or Space fold, Esc gives them back */
@@ -149,7 +146,7 @@ export function Sidebar(props: {
   // what the keyboard can reach: the rows shown, in order
   const flat = createMemo((): SidebarEntry[] => {
     const out: SidebarEntry[] = [];
-    if (!props.folded.has('SPLs')) {
+    if (!props.folded.has('Lines')) {
       for (const l of props.model.lines) {
         out.push(l);
         out.push(...l.products);
@@ -192,8 +189,8 @@ export function Sidebar(props: {
   });
   return (
     <box flexDirection="column" flexShrink={0} width={props.width} paddingRight={1}>
-      <Heading title="SPLs" count={props.model.lines.length} folded={props.folded.has('SPLs')} onToggle={() => props.onToggleFold('SPLs')} />
-      <Show when={!props.folded.has('SPLs')}>
+      <Heading title="Lines" count={props.model.lines.length} folded={props.folded.has('Lines')} onToggle={() => props.onToggleFold('Lines')} />
+      <Show when={!props.folded.has('Lines')}>
       <Show when={props.model.lines.length > 0} fallback={<text fg={theme.faint}>{'  none here yet'}</text>}>
         <For each={props.model.lines}>
           {(line) => (

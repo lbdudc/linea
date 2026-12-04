@@ -2,24 +2,24 @@ import { splalm } from '../core/client.js';
 import type { ReconcileLinesResult, ReconcileProductsResult, SplalmNamespace } from '../core/types.js';
 import type { Command } from './types.js';
 
-/** What only LINEA's server can tell or do: the groups a new SPL can be made under, and rediscovering what its git host has. */
+/** What only LINEA's server can tell or do: the groups a new line can be made under, and rediscovering what its git host has. */
 
 const namespaces: Command = {
   name: 'admin namespaces',
-  summary: 'The groups (GitLab) or accounts (GitHub) a new SPL can be made under',
+  summary: 'The groups (GitLab) or accounts (GitHub) a new line can be made under',
   usage: 'admin namespaces',
   requiresAuth: true,
   run: async () => {
     const all = (await splalm.get('/api/lines/namespaces')) as SplalmNamespace[];
-    if (!all.length) return 'No groups available: the next SPL will get a new top-level group.';
-    return ['Where an SPL can be made (use the id with: spl new <name> --namespace <id>):', ...all.map((n) => `  ${String(n.id).padEnd(24)} ${n.fullPath}`)].join('\n');
+    if (!all.length) return 'No groups available: the next line will get a new top-level group.';
+    return ['Where a line can be made (use the id with: line new <name> --namespace <id>):', ...all.map((n) => `  ${String(n.id).padEnd(24)} ${n.fullPath}`)].join('\n');
   },
 };
 
 const reconcile: Command = {
   name: 'admin reconcile',
-  summary: 'Make LINEA rediscover SPLs or products its git host has',
-  description: 'Make LINEA rediscover the SPLs or products its git host has that it missed',
+  summary: 'Make LINEA rediscover lines or products its git host has',
+  description: 'Make LINEA rediscover the lines or products its git host has that it missed',
   usage: 'admin reconcile <spls|products> [--prune]',
   flags: ['--prune (archive what the git host no longer has)'],
   requiresAuth: true,
@@ -32,7 +32,7 @@ const reconcile: Command = {
     if (which === 'spls') {
       const r = (await splalm.post(`/api/lines/reconcile${query}`)) as ReconcileLinesResult;
       return [
-        `✓ Reconciled SPLs: ${r.created.length} created, ${r.skipped} already known${r.archived.length ? `, ${r.archived.length} archived` : ''}.`,
+        `✓ Reconciled lines: ${r.created.length} created, ${r.skipped} already known${r.archived.length ? `, ${r.archived.length} archived` : ''}.`,
         ...r.created.map((c) => `  + ${c.name}`),
         ...r.archived.map((a) => `  - ${a.name} (archived: no longer on the git host)`),
       ].join('\n');

@@ -15,8 +15,8 @@ import type { Command, Session } from './types.js';
 
 const init: Command = {
   name: 'init',
-  summary: 'Make a folder a workspace for SPLs, modules and metamodels',
-  description: 'Make a folder a workspace: where your SPLs, modules and metamodels live side by side',
+  summary: 'Make a folder a workspace for lines, modules and metamodels',
+  description: 'Make a folder a workspace: where your lines, modules and metamodels live side by side',
   usage: 'init [folder]',
   arg: 'file',
   run: ({ args, session }) => {
@@ -27,8 +27,8 @@ const init: Command = {
     const seeded = seedFeatureMetamodel(abs);
     return [
       `${already ? '✓ Already a workspace' : '✓ Workspace created'}: ${abs}`,
-      '  modules/ and metamodels/ hold the packages you write; an SPL goes next to them (spl new, clone).',
-      ...(seeded.length ? [`  Copied the feature metamodel (${seeded.join(', ')}) every SPL of modules needs.`] : hasFeatureMetamodel(abs) ? [] : ['  ! The feature metamodel is not here yet: get it from your git host before making an SPL of modules (metamodel list --remote).']),
+      '  modules/ and metamodels/ hold the packages you write; a line goes next to them (line new, get).',
+      ...(seeded.length ? [`  Copied the feature metamodel (${seeded.join(', ')}) every line of modules needs.`] : hasFeatureMetamodel(abs) ? [] : ['  The feature metamodel is not here: a new line takes it from the git host (gitlab:linea/metamodels/featuremodel, or LINEA_FEATURE_METAMODEL).']),
       `  Work from here: cd ${displayPath(abs)}`,
     ].join('\n');
   },
@@ -62,7 +62,7 @@ async function probeGitAccess(session: Session): Promise<Check> {
   const candidates = [folder.product?.dir, folder.line?.dir, ...listLocalLines(root).map((l) => l.dir)].filter((d): d is string => Boolean(d));
   const dir = candidates.find((d) => readOrigin(d));
   const origin = dir ? readOrigin(dir) : undefined;
-  if (!dir || !origin) return { level: 'warn', label: 'git access', detail: 'nothing to try it on: get an SPL first (get <spl>)' };
+  if (!dir || !origin) return { level: 'warn', label: 'git access', detail: 'nothing to try it on: get a line first (get <line>)' };
   const res = await gitAsync(dir, [...credentialOptions(origin.webUrl), 'ls-remote', '--heads', 'origin']);
   if (res.status === 0) return { level: 'ok', label: 'git access', detail: `reads ${origin.name} on the host` };
   const said = (res.stderr || res.stdout).trim();
@@ -134,12 +134,12 @@ const doctor: Command = {
 
 const cd: Command = {
   name: 'cd',
-  summary: 'Move the window into an SPL, product, module or metamodel by name',
-  description: 'Move the window into an SPL, a product, a module or a metamodel, by its name (`cd ..` goes up; in a shell, use your own cd)',
+  summary: 'Move the window into a line, product, module or metamodel by name',
+  description: 'Move the window into a line, a product, a module or a metamodel, by its name (`cd ..` goes up; in a shell, use your own cd)',
   usage: 'cd [name]',
   arg: 'place',
+  windowOnly: 'In a shell, cd to the folder yourself: the commands act on the folder you are in.',
   run: ({ args, session, updateSession }) => {
-    if (!session.interactive) return 'cd moves the window; in a shell, cd to the folder yourself (the commands act on the folder you are in).';
     const here = path.resolve(session.cwd ?? process.cwd());
     const where = args.find((a) => !a.startsWith('-'));
     const places = placesFrom(here, workdirOf(session));
@@ -151,12 +151,12 @@ const cd: Command = {
     else dir = findPlace(places, where)?.dir ?? [resolvePath(where), path.join(here, where)].find((d) => fs.existsSync(d) && fs.statSync(d).isDirectory());
     if (!dir || !fs.existsSync(dir)) {
       const known = places.map((p) => p.name);
-      throw new Error(`No SPL, product, module or metamodel called "${where}".${known.length ? ` Here: ${known.slice(0, 12).join(', ')}${known.length > 12 ? '…' : ''}.` : ' Make one with: spl new <name>'}`);
+      throw new Error(`No line, product, module or metamodel called "${where}".${known.length ? ` Here: ${known.slice(0, 12).join(', ')}${known.length > 12 ? '…' : ''}.` : ' Make one with: line new <name>'}`);
     }
     updateSession({ cwd: dir });
     process.chdir(dir);
     const now = findContext(dir);
-    return `✓ ${displayPath(dir)}${now.product ? `  (product ${now.product.name})` : now.line ? `  (SPL ${now.line.name})` : now.package ? `  (${now.package.kind} ${now.package.name})` : ''}`;
+    return `✓ ${displayPath(dir)}${now.product ? `  (product ${now.product.name})` : now.line ? `  (line ${now.line.name})` : now.package ? `  (${now.package.kind} ${now.package.name})` : ''}`;
   },
 };
 

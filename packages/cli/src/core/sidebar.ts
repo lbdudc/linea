@@ -1,16 +1,16 @@
 import { online } from './mode.js';
 import type { Session } from '../commands/types.js';
-import { findContext, type FolderContext } from './context.js';
+import type { FolderContext } from './context.js';
 import { readOrigin } from './gitops.js';
 import { listLocalLines, listLocalPackages, listLocalProducts, localProductDir } from './workspace.js';
 
 /**
- * What the side panel lists: the SPLs of the workspace, the products of the one you are in, and the modules and metamodels the
+ * What the side panel lists: the lines of the workspace, the products of the one you are in, and the modules and metamodels the
  * workspace has; and, once signed in, what LINEA and the git host have that is not here. Names only (a folder walk, no git): what is
  * changed or waiting is told by the footer and `status`.
  */
 
-/** Where a thing is, the way `spl list` says it: `here + LINEA`, `here only`, `LINEA only`. */
+/** Where a thing is, the way `line list` says it: `here + LINEA`, `here only`, `LINEA only`. */
 export type Where = 'both' | 'here' | 'remote';
 
 export interface SidebarEntry {
@@ -19,18 +19,18 @@ export interface SidebarEntry {
   where: Where;
   /** the folder, when it is here */
   dir?: string;
-  /** on the host: the web address of an SPL's repository, or the `gitlab:group/project` location of a package */
+  /** on the host: the web address of a line's repository, or the `gitlab:group/project` location of a package */
   remote?: string;
-  /** the SPL or product you are standing in */
+  /** the line or product you are standing in */
   current?: boolean;
-  /** for a product: the SPL it is in */
+  /** for a product: the line it is in */
   of?: string;
 }
 
 export interface SidebarModel {
   /** whether `where` means anything: without a sign-in only what is here is known */
   signedIn: boolean;
-  /** the SPLs; the products are listed only under the one you are in */
+  /** the lines; the products are listed only under the one you are in */
   lines: (SidebarEntry & { products: SidebarEntry[] })[];
   modules: SidebarEntry[];
   metamodels: SidebarEntry[];

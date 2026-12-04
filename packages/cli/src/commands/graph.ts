@@ -6,7 +6,8 @@ import { localPackageDetail } from '../core/details/package.js';
 import { splDetail } from '../core/details/spl.js';
 import type { DetailView } from '../core/detail.js';
 import { compositionGraph, lineGraph, packageGraph } from '../core/graphs.js';
-import { listLocalPackages, splsUsing } from '../core/workspace.js';
+import { listLocalPackages } from '../core/workspace.js';
+import { linesUsing, noLineUses } from '../core/gitops.js';
 import { displayPath } from '../core/workdir.js';
 import { paintSpans, shellColours } from '../ui/style.js';
 import type { Command, CommandContext, DialogSpan } from './types.js';
@@ -30,11 +31,11 @@ function show(ctx: CommandContext, title: string, command: string, full: DepGrap
 }
 
 const splGraph: Command = {
-  name: 'spl graph',
-  summary: 'The modules and metamodels an SPL uses, and who requires what',
-  usage: 'spl graph [spl] [--tree] [--no-metamodels]',
+  name: 'line graph',
+  summary: 'The modules and metamodels a line uses, and who requires what',
+  usage: 'line graph [spl] [--tree] [--no-metamodels]',
   flags: ['--tree (an indented tree, not boxes)', '--no-metamodels (only the modules)'],
-  examples: ['spl graph', 'spl graph gis-apps --tree', 'spl graph --json'],
+  examples: ['line graph', 'line graph gis-apps --tree', 'line graph --json'],
   run: async (ctx) => {
     const dir = resolveLineDir(ctx.session, ctx.args.find((a) => !a.startsWith('-')));
     const name = path.basename(dir);
@@ -44,15 +45,15 @@ const splGraph: Command = {
     } catch (e) {
       return `✗ ${name}: ${(e as Error).message.split('\n')[0]}`;
     }
-    if (graph.nodes.length <= 1) return `${name} uses no modules or metamodels yet. Add one with: spl add <module>`;
-    return show(ctx, `${name}: what it uses`, `spl graph ${name}`, graph, [], splDetail(ctx.session, dir, 'modules'));
+    if (graph.nodes.length <= 1) return `${name} uses no modules or metamodels yet. Add one with: line add <module>`;
+    return show(ctx, `${name}: what it uses`, `line graph ${name}`, graph, [], splDetail(ctx.session, dir, 'modules'));
   },
 };
 
 function packageGraphCommand(kind: 'module' | 'metamodel'): Command {
   return {
     name: `${kind} graph`,
-    summary: `What a ${kind} requires, and which SPLs use it`,
+    summary: `What a ${kind} requires, and which lines use it`,
     usage: `${kind} graph [name] [--tree] [--no-metamodels]`,
     flags: ['--tree (an indented tree, not boxes)', '--no-metamodels (only the modules)'],
     run: (ctx) => {
@@ -62,8 +63,8 @@ function packageGraphCommand(kind: 'module' | 'metamodel'): Command {
       const pkg = listLocalPackages(workdir).find((p) => p.kind === kind && p.name === target);
       if (!pkg) throw new Error(`No ${kind} "${target}" in ${displayPath(workdir)}. See: ${kind} list`);
       const graph = packageGraph(workdir, pkg);
-      const users = splsUsing({ workdir, pkg });
-      const extra = [`used by: ${users.length ? users.join(', ') : kind === 'module' ? 'no SPL of this workspace' : 'modules (a metamodel is only used through them)'}`];
+      const users = linesUsing(workdir, pkg);
+      const extra = [`used by: ${users.length ? users.join(', ') : noLineUses(kind)}`];
       if (graph.nodes.length <= 1) return [`${pkg.name} requires nothing.`, ...extra].join('\n');
       return show(ctx, `${pkg.name}: what it requires`, `${kind} graph ${pkg.name}`, graph, extra, localPackageDetail(workdir, pkg, 'requires'));
     },

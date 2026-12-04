@@ -3,14 +3,14 @@ import { gitSettings, remotePackages } from './git.js';
 import type { SplalmLineSummary } from './types.js';
 
 /**
- * The names of the SPLs LINEA has for you, for completing `get`. Completion is synchronous and the list is on the server, so it is
+ * The names of the lines LINEA has for you, for completing `get`. Completion is synchronous and the list is on the server, so it is
  * asked for in the background the first time it is wanted, kept for a while, and used as it is when it arrives. Failing to get it only
  * means nothing is offered: a prompt must never be slower or noisier for it.
  */
 
 const FRESH_MS = 30_000;
 let names: string[] = [];
-/** the same SPLs with where their repository is, for the side panel */
+/** the same lines with where their repository is, for the side panel */
 let summaries: SplalmLineSummary[] = [];
 let fetchedAt = 0;
 let pending: Promise<string[]> | undefined;
@@ -18,7 +18,7 @@ let pending: Promise<string[]> | undefined;
 /** What was last fetched (possibly nothing yet). */
 export const remoteSplNames = (): readonly string[] => names;
 
-/** The SPLs LINEA has, with the address of each one's repository (possibly nothing yet). */
+/** The lines LINEA has, with the address of each one's repository (possibly nothing yet). */
 export const remoteSplSummaries = (): readonly SplalmLineSummary[] => summaries;
 
 /** Asks for the names again unless they are fresh; resolves with them. Never rejects. */
@@ -64,7 +64,7 @@ let catalogPending: Promise<RemoteCatalog> | undefined;
 export const remoteCatalog = (): RemoteCatalog => catalog;
 
 /**
- * Asks the git host for its modules and metamodels, and LINEA for the SPLs, unless they are fresh (`force` skips that: a login
+ * Asks the git host for its modules and metamodels, and LINEA for the lines, unless they are fresh (`force` skips that: a login
  * has just changed who is asking). Never rejects: a host that cannot be reached or a missing token only leaves the panel as it was.
  */
 export function refreshRemoteCatalog({ force = false, now = Date.now() }: { force?: boolean; now?: number } = {}): Promise<RemoteCatalog> {

@@ -84,9 +84,9 @@ describe('the mode', () => {
   });
 
   it('--offline (and the old --local) is for one command', () => {
-    expect(splitGlobals(['spl', 'list', '--offline']).offline).toBe(true);
-    expect(splitGlobals(['spl', 'list', '--local']).rest).toEqual(['spl', 'list']);
-    expect(splitGlobals(['spl', 'list']).offline).toBe(false);
+    expect(splitGlobals(['line', 'list', '--offline']).offline).toBe(true);
+    expect(splitGlobals(['line', 'list', '--local']).rest).toEqual(['line', 'list']);
+    expect(splitGlobals(['line', 'list']).offline).toBe(false);
   });
 });
 
@@ -96,10 +96,12 @@ describe('what runs where', () => {
     expect(gate(getCommand('remote')!, session({ mode: 'offline' }))).toBeDefined();
   });
 
-  it('server mode with no sign-in refuses what has both sides, instead of doing the local one quietly', () => {
-    expect(gate(getCommand('spl new')!, session({ mode: 'server' }))).toMatch(/needs you signed in to linea.invalid: login/);
-    expect(gate(getCommand('spl new')!, session({ mode: 'offline' }))).toBeUndefined();
-    expect(gate(getCommand('spl new')!, session({ mode: 'server', authed: true }))).toBeUndefined();
+  it('server mode with no sign-in does here what does not need LINEA, and refuses only what does', () => {
+    expect(gate(getCommand('admin namespaces')!, session({ mode: 'server' }))).toMatch(/needs you signed in to linea.invalid: login/);
+    expect(gate(getCommand('product logs')!, session({ mode: 'server' }))).toMatch(/needs you signed in to linea.invalid: login/);
+    for (const name of ['line new', 'line list', 'product new', 'product show', 'module list', 'metamodel list']) expect(gate(getCommand(name)!, session({ mode: 'server' }))).toBeUndefined();
+    expect(gate(getCommand('line new')!, session({ mode: 'offline' }))).toBeUndefined();
+    expect(gate(getCommand('line new')!, session({ mode: 'server', authed: true }))).toBeUndefined();
     expect(gate(getCommand('fm show')!, session({ mode: 'server' }))).toBeUndefined(); // folders: always
   });
 

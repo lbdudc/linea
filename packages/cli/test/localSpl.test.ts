@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeSession, newPlainLine, run, useNoNetwork, useTmpDirs, setLineModel } from './helpers.js';
 
-// The commands that work on the folders of an SPL (new, product, generate, fm, check, delete), driven through the real Command.run()
+// The commands that work on the folders of a line (new, product, generate, fm, check, delete), driven through the real Command.run()
 // functions over a real scaffold and a real spl-js-engine derivation, and guarded so that none of them ever reaches for the network.
 
 const tmpDir = useTmpDirs('linea-cli-spl');
@@ -17,13 +17,61 @@ const writeSpec = (dir: string, spec: object, name = 'spec.json') => {
   return file;
 };
 
-describe('spl new, product new and generate', () => {
+describe('a plain line whose feature model is edited by hand', () => {
+  it('check composes it anew, so fm show and product features see the new features; a broken file is said', async () => {
+    const workdir = tmpDir();
+    const session = makeSession(workdir);
+    await run(session, 'line new', 'milps', '--plain', '--local');
+    const lineDir = session.cwd!;
+    await run(session, 'product new', 'tienda');
+
+    // what `open fm` lets you edit: the model of the feature metamodel
+    const file = path.join(lineDir, 'models', 'featuremodel.featuremodel');
+    fs.writeFileSync(file, 'featuremodel Milps\nfeature Milps {\n  optional { feature Pagos  feature Envios }\n}\n');
+    expect(await run(session, 'check')).toContain('✓ The feature model of milps checks out');
+    expect(await run(session, 'fm show')).toContain('Pagos');
+    expect(await run(session, 'product features', 'tienda', '--add', 'Pagos')).toContain('now selects: Pagos');
+    expect(await run(session, 'check', 'tienda')).toContain('✓ The features of tienda fit the line');
+
+    fs.writeFileSync(file, 'featuremodel Milps\nfeature Milps {\n  optional { feature }\n}\n');
+    expect(await run(session, 'check')).toContain('✗ The feature model of milps has problems');
+  });
+
+  it('fm show, fm analyze and product features see the file as it is now, with no check in between; a broken file is said', async () => {
+    const workdir = tmpDir();
+    const session = makeSession(workdir);
+    await run(session, 'line new', 'milps', '--plain', '--local');
+    const lineDir = session.cwd!;
+    await run(session, 'product new', 'tienda');
+    const file = path.join(lineDir, 'models', 'featuremodel.featuremodel');
+    // (edited after the model was last composed: a second later, so the same millisecond cannot hide it)
+    const edit = (content: string) => {
+      fs.writeFileSync(file, content);
+      const later = new Date(Date.now() + 1000);
+      fs.utimesSync(file, later, later);
+    };
+
+    edit('featuremodel Milps\nfeature Milps {\n  optional { feature Pagos  feature Envios }\n}\n');
+    expect(await run(session, 'fm show')).toContain('Envios');
+    expect(await run(session, 'product features', 'tienda', '--add', 'Envios')).toContain('now selects: Envios');
+    expect(await run(session, 'fm analyze')).toContain('Satisfiable:   true');
+
+    edit('featuremodel Milps\nfeature Milps {\n  optional { feature Pagos  feature Envios  feature Cupones }\n}\n');
+    expect(await run(session, 'fm show', '--raw')).toContain('Cupones');
+
+    edit('featuremodel Milps\nfeature Milps {\n  optional { feature }\n}\n');
+    await expect(run(session, 'fm show')).rejects.toThrow(/as it is now has problems:\n {2}✗ .*featuremodel\.featuremodel/);
+    // (it composes the model four times and analyses it once: more than the default 5 s when the whole suite runs at once)
+  }, 30_000);
+});
+
+describe('line new, product new and generate', () => {
   it('derives a real product with deriveProduct, produces the expected file tree, and touches no network', async () => {
     const workdir = tmpDir();
     const session = makeSession(workdir);
 
-    // an SPL, and the session is in it
-    expect(await run(session, 'spl new', 'Shop', '--kind', 'plain', '--local')).toContain('Created Shop');
+    // a line, and the session is in it
+    expect(await run(session, 'line new', 'Shop', '--kind', 'plain', '--local')).toContain('Created Shop');
     const lineDir = session.cwd!;
     expect(lineDir).toBe(path.join(workdir, 'Shop'));
 
@@ -44,7 +92,7 @@ describe('spl new, product new and generate', () => {
     expect(readme).toContain('Greeter');
     expect(readme).toContain('Hello!');
 
-    // the bump is in the product's spec and in the SPL's index
+    // the bump is in the product's spec and in the line's index
     const spec = JSON.parse(fs.readFileSync(path.join(lineDir, 'Greeter', '.linea', 'spec.json'), 'utf8'));
     expect(spec.spec.basicData.version).toBe('0.1.1');
     expect(JSON.parse(fs.readFileSync(path.join(lineDir, 'products.json'), 'utf8')).productos).toEqual([{ name: 'Greeter', repositorio: 'Greeter', version: '0.1.1' }]);
@@ -67,15 +115,15 @@ describe('spl new, product new and generate', () => {
     expect(network.calls()).toBe(0);
   });
 
-  it('a preview with no folder never collides with an SPL of the same name', async () => {
+  it('a preview with no folder never collides with a line of the same name', async () => {
     const workdir = tmpDir();
     const session = makeSession(workdir);
-    // an SPL called "Shop": its folder is <workdir>/Shop
+    // a line called "Shop": its folder is <workdir>/Shop
     const shopLine = await newPlainLine(session, 'Shop');
     const scaffoldFile = path.join(shopLine, 'src', 'platform', 'config.json');
     expect(fs.existsSync(scaffoldFile)).toBe(true);
 
-    // another SPL, with a PRODUCT also called "Shop": the old default (<workdir>/<product>) derived straight into the SPL above
+    // another line, with a PRODUCT also called "Shop": the old default (<workdir>/<product>) derived straight into the line above
     const other = await newPlainLine(session, 'OtherLine');
     await writeModel(other, 'features\n\tOtherLine\n\t\tmandatory\n\t\t\tCore\n');
     fs.writeFileSync(path.join(other, 'src', 'platform', 'code', 'README.md'), '# hi\n');
@@ -87,7 +135,7 @@ describe('spl new, product new and generate', () => {
     expect(fs.existsSync(path.join(workdir, '.previews', 'Shop', 'README.md'))).toBe(true);
   });
 
-  it('refuses to preview into an SPL folder, before anything is written', async () => {
+  it('refuses to preview into a line folder, before anything is written', async () => {
     const workdir = tmpDir();
     const session = makeSession(workdir);
     const shopLine = await newPlainLine(session, 'Shop');
@@ -144,31 +192,31 @@ describe('spl new, product new and generate', () => {
   });
 });
 
-describe('looking at an SPL never needs the network', () => {
-  it('spl list --local, spl show, fm show and product list', async () => {
+describe('looking at a line never needs the network', () => {
+  it('line list --local, line show, fm show and product list', async () => {
     const workdir = tmpDir();
     const session = makeSession(workdir, { local: true });
     await newPlainLine(session, 'Solo');
-    expect(await run(session, 'spl list')).toContain('Solo');
-    expect(await run(session, 'spl show')).toContain('SPL: Solo (plain)');
+    expect(await run(session, 'line list')).toContain('Solo');
+    expect(await run(session, 'line show')).toContain('Line: Solo (plain)');
     expect(await run(session, 'fm show')).toContain('features');
     expect(await run(session, 'product list')).toContain('No products');
     expect(network.calls()).toBe(0);
   });
 });
 
-describe('spl delete', () => {
+describe('line delete', () => {
   it('asks to be told the name, deletes with it, and moves out of the folder it deleted', async () => {
     const workdir = tmpDir();
     const session = makeSession(workdir);
     const lineDir = await newPlainLine(session, 'Doomed');
 
-    expect(await run(session, 'spl delete')).toContain('Re-run as: spl delete Doomed --yes');
+    expect(await run(session, 'line delete')).toContain('Run it again with --yes: line delete Doomed --yes');
     // --yes alone is not enough to delete whatever folder you happen to be in
-    expect(await run(session, 'spl delete', '--yes')).toContain('Re-run as: spl delete Doomed --yes');
+    expect(await run(session, 'line delete', '--yes')).toContain('Run it again with --yes: line delete Doomed --yes');
     expect(fs.existsSync(lineDir)).toBe(true);
 
-    expect(await run(session, 'spl delete', 'Doomed', '--yes')).toContain('Deleted "Doomed" from this machine');
+    expect(await run(session, 'line delete', 'Doomed', '--yes')).toContain('Deleted "Doomed" from this machine');
     expect(fs.existsSync(lineDir)).toBe(false);
     expect(session.cwd).toBe(workdir);
     expect(network.calls()).toBe(0);
@@ -185,16 +233,9 @@ describe('products', () => {
     return { session, lineDir, workdir };
   }
 
-  it('update replaces the spec and bumps the minor version', async () => {
-    const { session, workdir } = await shopWithGreeter();
-    const next = writeSpec(workdir, { basicData: { name: 'Greeter', version: '0.1.0' }, features: ['Greeting'] }, 'next.json');
-    expect(await run(session, 'product update', 'Greeter', next)).toContain('Updated Greeter (v0.2.0)');
-    expect(network.calls()).toBe(0);
-  });
-
-  it('check says whether the features fit the SPL', async () => {
+  it('check says whether the features fit the line', async () => {
     const { session } = await shopWithGreeter();
-    expect(await run(session, 'check', 'Greeter')).toContain('fit the SPL');
+    expect(await run(session, 'check', 'Greeter')).toContain('fit the line');
     expect(network.calls()).toBe(0);
   });
 
@@ -202,7 +243,7 @@ describe('products', () => {
     const { session } = await shopWithGreeter();
     expect(await run(session, 'product features', 'Greeter')).toContain('Greeting');
     await expect(run(session, 'product features', 'Greeter', '--add', 'Ghost')).rejects.toThrow();
-    expect(await run(session, 'product features', 'Greeter', '--remove', 'Greeting')).toContain('now selects: nothing');
+    expect(await run(session, 'product features', 'Greeter', '--remove', 'Greeting')).toContain('now selects: Core.');
   });
 
   it('rename moves the folder, and the list follows', async () => {
@@ -217,7 +258,7 @@ describe('products', () => {
 
   it('delete refuses without --yes, then removes the product on --yes', async () => {
     const { session, lineDir } = await shopWithGreeter();
-    expect(await run(session, 'product delete', 'Greeter')).toContain('Re-run with --yes');
+    expect(await run(session, 'product delete', 'Greeter')).toContain('Run it again with --yes: product delete Greeter --yes');
     expect(fs.existsSync(path.join(lineDir, 'Greeter'))).toBe(true);
     expect(await run(session, 'product delete', 'Greeter', '--yes')).toContain('Deleted "Greeter"');
     expect(fs.existsSync(path.join(lineDir, 'Greeter'))).toBe(false);
@@ -229,8 +270,8 @@ describe('products', () => {
     await expect(run(session, 'product show', 'nope')).rejects.toThrow(/No product "nope" in Shop\. It has: Greeter/);
   });
 
-  it('outside an SPL, a command about one says how to get into it', async () => {
+  it('outside a line, a command about one says how to get into it', async () => {
     const workdir = tmpDir();
-    await expect(run(makeSession(workdir), 'product list')).rejects.toThrow(/Not inside an SPL/);
+    await expect(run(makeSession(workdir), 'product list')).rejects.toThrow(/Not inside a line/);
   });
 });

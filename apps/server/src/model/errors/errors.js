@@ -23,6 +23,10 @@ class IncorrectCredentialsError extends Error {
   }
 
   class AlreadyExistentLineError extends Error {
+    constructor(line) {
+      super(line ? `LINEA already has a line called "${line.name}"` : '')
+      this.line = line ? { name: line.name, webUrl: line.webUrl ?? null } : null
+    }
   }
 
   class AlreadyExistentProductError extends Error {

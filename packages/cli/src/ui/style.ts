@@ -35,18 +35,18 @@ const GLYPHS: Record<string, { glyph: Tone; rest: Tone }> = {
   '…': { glyph: 'faint', rest: 'dim' },
 };
 
-/** Where an SPL is, in `spl list`: what it is called and where it is share the colour of the place. */
-const WHERE: Record<string, Tone> = { 'here + LINEA': 'ok', 'here only': 'warn', 'LINEA only': 'info' };
+/** Where a line is, in `line list`: what it is called and where it is share the colour of the place. */
+const whereTone = (place: string): Tone => (place.startsWith('here +') ? 'ok' : place === 'here only' ? 'warn' : 'info');
 
 export function parseLine(line: string): Part[] {
-  const spl = /^(\s+)(\S+)(\s+)(here \+ LINEA|here only|LINEA only)(.*)$/.exec(line);
+  const spl = /^(\s+)(\S+)(\s+)(here \+ (?:LINEA|GitLab|GitHub|LINEA git)|here only|(?:LINEA|GitLab|GitHub|LINEA git) only)(.*)$/.exec(line);
   if (spl) {
     const [, indent, name, gap, place, rest] = spl as unknown as [string, string, string, string, string, string];
     return [
       { text: indent, tone: 'plain' },
-      { text: name, tone: WHERE[place]! },
+      { text: name, tone: whereTone(place) },
       { text: gap, tone: 'plain' },
-      { text: place, tone: WHERE[place]! },
+      { text: place, tone: whereTone(place) },
       { text: rest, tone: 'dim' },
     ];
   }
@@ -77,7 +77,7 @@ export function brief(summary: string): string {
 
 const rgb = (hex: string): string => `${parseInt(hex.slice(1, 3), 16)};${parseInt(hex.slice(3, 5), 16)};${parseInt(hex.slice(5, 7), 16)}`;
 
-/** The same colours for a terminal that is not the window (`linea spl list`): ANSI, one line at a time. Unchanged when `on` is false. */
+/** The same colours for a terminal that is not the window (`linea line list`): ANSI, one line at a time. Unchanged when `on` is false. */
 export function colorize(text: string, on: boolean): string {
   if (!on) return text;
   const ESC = String.fromCharCode(27);

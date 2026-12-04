@@ -57,7 +57,7 @@ function remote(name: string, files: Record<string, string>): { bare: string; we
   return { bare, webUrl: pathToFileURL(path.join(tmp, 'remote', name)).href };
 }
 
-/** The files of an SPL "gis" as the server keeps it now: spl.json (its kind and what it asks for) and its feature model, the products' index. */
+/** The files of a line "gis" as the server keeps it now: spl.json (its kind and what it asks for) and its feature model, the products' index. */
 const lineFiles = (kind: 'plain' | 'modular' = 'modular', extra: Record<string, string> = {}): Record<string, string> => ({
   ...Object.fromEntries(buildLineScaffold({ name: 'gis', kind, featureMetamodel: 'file:metamodels/featuremodel', ci: 'gitlab' }).map((f) => [f.path, f.content])),
   'products.json': '{"productos":[]}',
@@ -75,7 +75,7 @@ beforeEach(() => {
   fs.writeFileSync(path.join(process.env['LINEA_HOME'], '.linea', 'credentials.json'), JSON.stringify({ token: 'jwt', user: { userId: '1', username: 'ana' }, workdir: path.join(tmp, 'ws') }));
   Object.assign(process.env, { GIT_AUTHOR_NAME: 'Ana', GIT_AUTHOR_EMAIL: 'ana@example.com', GIT_COMMITTER_NAME: 'Ana', GIT_COMMITTER_EMAIL: 'ana@example.com' });
   Object.assign(process.env, { GIT_PROVIDER: 'gitlab', GITLAB_HOSTNAME: 'http://gitlab.test', GITLAB_TOKEN: 'glpat-test' });
-  // the workspace holds the feature metamodel every SPL is made of
+  // the workspace holds the feature metamodel every line is made of
   fs.mkdirSync(path.join(tmp, 'ws'), { recursive: true });
   withFeatureMetamodel(path.join(tmp, 'ws'));
   server = {};
@@ -106,7 +106,7 @@ const sh = async (...argv: string[]) => {
   return { code, out: out.join(''), err: err.join('') };
 };
 
-/** An SPL "gis" with a product "shop" on the host, as the server describes them. */
+/** A line "gis" with a product "shop" on the host, as the server describes them. */
 function publishLine(opts: { spl?: Record<string, string> } = {}) {
   const spl = remote('gis', opts.spl ?? lineFiles());
   const shop = remote('shop', { '.linea/spec.json': '{"basicData":{"name":"shop","version":"0.0.0"},"features":["Gis"]}', '.linea/models/featureselection.featureselection': 'selection of Gis {\n}\n', 'README.md': '# shop\n' });
@@ -121,7 +121,7 @@ function publishLine(opts: { spl?: Record<string, string> } = {}) {
 }
 
 describe('clone', () => {
-  it('clones the SPL and its products as repositories, and remembers where they came from', async () => {
+  it('clones the line and its products as repositories, and remembers where they came from', async () => {
     publishLine();
     const r = await sh('get', 'gis');
     expect(r.err.replace(/^[●◐○] .*\n/, '')).toBe('');
@@ -135,7 +135,7 @@ describe('clone', () => {
     expect(readOrigin(path.join(ws, 'gis'))).toMatchObject({ kind: 'spl', lineId: 'line1', projectId: 11, defaultBranch: 'main', webUi: 'http://localhost:9000' });
     expect(readOrigin(path.join(ws, 'gis', 'shop'))).toMatchObject({ kind: 'product', productId: 'prod1', projectId: 22 });
 
-    // what is local to the checkout stays out of the repositories: the origin files, and the product inside the SPL's folder
+    // what is local to the checkout stays out of the repositories: the origin files, and the product inside the line's folder
     expect(git(path.join(ws, 'gis'), 'status', '--porcelain').trim()).toBe('');
     expect(git(path.join(ws, 'gis', 'shop'), 'status', '--porcelain').trim()).toBe('');
 
@@ -155,9 +155,35 @@ describe('clone', () => {
     expect(bad.err).toMatch(/has no product "nope"/);
   });
 
-  it('refuses when signed out or when the SPL is not yours', async () => {
+  it('gets a line by where its repository is: the location on the git host, or its address', async () => {
     publishLine();
-    expect((await sh('get', 'other')).err).toMatch(/No SPL matching "other"/);
+    server['/api/lines/enrolled'] = [{ _id: 'line1', name: 'gis', version: '1.0.0', webUrl: 'http://gitlab.test/linea/spls/gis/gis' }];
+    const byLocation = await sh('get', 'gitlab:linea/spls/gis/gis', '--products', 'none');
+    expect(byLocation.code).toBe(0);
+    expect(byLocation.out).toMatch(/✓ gis/);
+    expect(readOrigin(path.join(tmp, 'ws', 'gis'))).toMatchObject({ kind: 'spl', lineId: 'line1' });
+    expect((await sh('get', 'http://gitlab.test/linea/spls/gis/gis.git')).out).toMatch(/✓ shop .*\(product\)/);
+  });
+
+  it('says so when the repository is of a line that is not one of yours', async () => {
+    publishLine();
+    const found = spyOn(GitLabProvider.prototype, 'findRepository').mockResolvedValue({
+      id: 99, name: 'other', path: 'linea/spls/other/other', description: '', webUrl: 'http://gitlab.test/linea/spls/other/other',
+      webIdeUrl: '', namespaceId: 1, topics: ['spl'], defaultBranch: 'main',
+    } as never);
+    try {
+      const r = await sh('get', 'gitlab:linea/spls/other/other');
+      expect(r.code).toBe(1);
+      expect(r.err).toMatch(/linea\/spls\/other\/other is the repository of a line, and none of your lines on LINEA is there/);
+      expect(fs.existsSync(path.join(tmp, 'ws', 'other'))).toBe(false);
+    } finally {
+      found.mockRestore();
+    }
+  });
+
+  it('refuses when signed out or when the line is not yours', async () => {
+    publishLine();
+    expect((await sh('get', 'other')).err).toMatch(/No line matching "other"/);
     expect((await sh('clone')).code).toBe(2);
   });
 });
@@ -258,7 +284,7 @@ describe('status, push and pull', () => {
     }
   });
 
-  it('does not send the cache that checking leaves in the SPL', async () => {
+  it('does not send the cache that checking leaves in the line', async () => {
     publishLine({
       spl: lineFiles(),
     });
@@ -271,7 +297,7 @@ describe('status, push and pull', () => {
     expect(git(lineDir, 'status', '--porcelain').trim()).toBe('');
   });
 
-  it('does not send a SPL whose modules do not check out, unless told to', async () => {
+  it('does not send a line whose modules do not check out, unless told to', async () => {
     const { spl } = publishLine({
       spl: lineFiles(),
     });
@@ -329,10 +355,10 @@ describe('status, push and pull', () => {
     expect(diverged.out).toMatch(/✗ gis:/);
   });
 
-  it('status from the workspace lists the SPLs, and says when there is none', async () => {
+  it('status from the workspace lists the lines, and says when there is none', async () => {
     publishLine();
     process.chdir(tmp);
-    expect((await sh('status')).out).toMatch(/No SPL checkouts here/);
+    expect((await sh('status')).out).toMatch(/No copies here. Get a line with: get <line>/);
     await sh('get', 'gis');
     process.chdir(path.join(tmp, 'ws'));
     const r = await sh('status', '--json');
@@ -349,11 +375,13 @@ describe('link', () => {
     return made;
   };
 
-  it('uploads an SPL made here and makes the folder its checkout, leaving the products where they are', async () => {
+  it('uploads a line made here and its products, and makes each folder its checkout', async () => {
     const made = scaffold('mine');
+    const product = remote('local-product', { 'README.md': '# local-product\n', '.linea/spec.json': '{"basicData":{"name":"local-product","version":"0.0.0"}}' });
+    server['/api/products'] = { _id: 'prod5', spec: { basicData: { name: 'local-product' } }, repo: { id: 55, webUrl: product.webUrl } };
     fs.mkdirSync(path.join(tmp, 'ws'), { recursive: true });
     process.chdir(path.join(tmp, 'ws'));
-    expect((await sh('spl', 'new', 'mine', '--kind', 'plain', '--local')).code).toBe(0);
+    expect((await sh('line', 'new', 'mine', '--kind', 'plain', '--local')).code).toBe(0);
     const lineDir = path.join(tmp, 'ws', 'mine');
     process.chdir(lineDir);
     expect((await sh('product', 'new', 'local-product')).code).toBe(0);
@@ -362,7 +390,10 @@ describe('link', () => {
     expect(r.err.replace(/^[●◐○] .*\n/, '')).toBe('');
     expect(r.code).toBe(0);
     expect(r.out).toMatch(/✓ mine is on LINEA/);
-    expect(r.out).toMatch(/products stay here/);
+    expect(r.out).toMatch(/✓ local-product: made on LINEA and uploaded \(\d+ file\(s\)\)/);
+    expect(requests.find((q) => q.method === 'POST' && q.path === '/api/products')!.body).toMatchObject({ lineId: 'line9', spec: { basicData: { name: 'local-product' } } });
+    expect(git(path.join(lineDir, 'local-product'), 'status', '--porcelain').trim()).toBe('');
+    expect(readOrigin(path.join(lineDir, 'local-product'))).toMatchObject({ kind: 'product', productId: 'prod5', projectId: 55, lineId: 'line9' });
 
     // the host has the local platform on top of its scaffold, and not the product
     const files = git(made.bare, 'ls-tree', '-r', '--name-only', 'main').split('\n');
@@ -378,7 +409,7 @@ describe('link', () => {
     expect((await sh('push')).out).toMatch(/Nothing to push/);
   });
 
-  it('does not upload an SPL that uses modules the host does not have', async () => {
+  it('does not upload a line that uses modules the host does not have', async () => {
     scaffold('gis');
     process.chdir(tmp);
     fs.mkdirSync(path.join(tmp, 'gis'));
@@ -392,36 +423,38 @@ describe('link', () => {
 });
 
 describe('one step each way', () => {
-  it('spl new, signed in, makes the SPL on LINEA and brings it to the folder', async () => {
+  it('line new, signed in, makes the line on LINEA and brings it to the folder', async () => {
     const made = remote('fresh', { 'README.md': '# fresh\n', 'spl.json': '{"name":"fresh","version":"1.0.0","modules":{}}', 'src/platform/model.uvl': 'features\n\tFresh\n' });
     server['/api/lines'] = { _id: 'line7', name: 'fresh', repoId: 7, webUrl: made.webUrl };
     server['/api/lines/enrolled'] = [{ _id: 'line7', name: 'fresh', version: '1.0.0' }];
     server['/api/lines/line7'] = { _id: 'line7', name: 'fresh', version: '1.0.0', repoId: 7, webUrl: made.webUrl, products: [] };
     server['/api/users/config'] = { primary: 'gitlab', hosts: [{ id: 'gitlab', redirectUri: 'http://localhost:9000/login' }] };
 
-    const r = await sh('spl', 'new', 'fresh', '--modules', 'gitlab:registry/modules/draw');
+    const r = await sh('line', 'new', 'fresh', '--modules', 'gitlab:registry/modules/draw');
     expect(r.err.replace(/^[●◐○] .*\n/, '')).toBe('');
     expect(r.code).toBe(0);
-    // one command: it was made on LINEA (a modular SPL, with the module asked for), and it is here as a clone
+    // one command: it was made on LINEA (a modular line, with the module asked for), and it is here as a clone
     const created = requests.find((q) => q.method === 'POST' && q.path === '/api/lines')!;
     expect(created.body).toMatchObject({ name: 'fresh', kind: 'modular', modules: { 'gitlab:registry/modules/draw': '*' } });
     expect(readOrigin(path.join(tmp, 'ws', 'fresh'))).toMatchObject({ kind: 'spl', lineId: 'line7' });
     expect(r.out).toMatch(/✓ fresh/);
   });
 
-  it('spl new --kind project, signed in, sends the kind and the metamodels, and refuses ones that are only here', async () => {
+  it('line new --kind project, signed in, sends the kind and the metamodels, and refuses ones that are only here', async () => {
     const made = remote('sens', { 'README.md': '# sens\n', 'spl.json': '{"name":"sens","version":"1.0.0","kind":"project","metamodels":{},"modules":{}}' });
     server['/api/lines'] = { _id: 'line8', name: 'sens', repoId: 8, webUrl: made.webUrl };
     server['/api/lines/enrolled'] = [{ _id: 'line8', name: 'sens', version: '1.0.0' }];
     server['/api/lines/line8'] = { _id: 'line8', name: 'sens', version: '1.0.0', repoId: 8, webUrl: made.webUrl, products: [] };
     server['/api/users/config'] = { primary: 'gitlab', hosts: [{ id: 'gitlab', redirectUri: 'http://localhost:9000/login' }] };
 
-    const local = await sh('spl', 'new', 'sens', '--kind', 'project', '--metamodels', 'datamodel');
+    server['/api/v4/projects'] = [];
+    const local = await sh('line', 'new', 'sens', '--kind', 'project', '--metamodels', 'datamodel');
     expect(local.code).toBe(1);
-    expect(local.err).toMatch(/Publish them .* or make the SPL here with --offline/);
+    expect(local.err).toMatch(/No metamodel "datamodel" on GitLab/);
+    delete server['/api/v4/projects'];
     expect(requests.some((q) => q.method === 'POST' && q.path === '/api/lines')).toBe(false);
 
-    const r = await sh('spl', 'new', 'sens', '--kind', 'project', '--metamodels', 'gitlab:registry/metamodels/datamodel,gitlab:registry/metamodels/sensor');
+    const r = await sh('line', 'new', 'sens', '--kind', 'project', '--metamodels', 'gitlab:registry/metamodels/datamodel,gitlab:registry/metamodels/sensor');
     expect(r.err.replace(/^[●◐○] .*\n/, '')).toBe('');
     expect(r.code).toBe(0);
     const created = requests.find((q) => q.method === 'POST' && q.path === '/api/lines')!;
@@ -429,48 +462,159 @@ describe('one step each way', () => {
     expect((created.body as { modules?: unknown }).modules).toBeUndefined();
   });
 
-  it('spl new with --local, or with a module only this machine has, stays here, or says what to do', async () => {
-    const local = await sh('spl', 'new', 'mine', '--local');
+  it('line new tells LINEA the kind: a project with its metamodels, a plain line with nothing else', async () => {
+    const made = remote('proj', { 'README.md': '# proj\n', 'spl.json': '{"name":"proj","version":"1.0.0","kind":"project","metamodels":{},"modules":{}}' });
+    server['/api/lines'] = { _id: 'line8', name: 'proj', repoId: 8, webUrl: made.webUrl };
+    server['/api/lines/enrolled'] = [{ _id: 'line8', name: 'proj', version: '1.0.0' }];
+    server['/api/lines/line8'] = { _id: 'line8', name: 'proj', version: '1.0.0', repoId: 8, webUrl: made.webUrl, products: [] };
+    server['/api/users/config'] = { primary: 'gitlab', hosts: [{ id: 'gitlab', redirectUri: 'http://localhost:9000/login' }] };
+
+    const r = await sh('line', 'new', 'proj', '--project', '--metamodels', 'gitlab:linea/metamodels/datamodel');
+    expect(r.code).toBe(0);
+    const created = requests.find((q) => q.method === 'POST' && q.path === '/api/lines')!;
+    expect(created.body).toMatchObject({ name: 'proj', kind: 'project', metamodels: { 'gitlab:linea/metamodels/datamodel': '*' } });
+    expect(created.body).not.toHaveProperty('modules');
+
+    // a name is looked for on the git host only (LINEA cannot use one of this machine): one it does not have makes nothing
+    requests.length = 0;
+    server['/api/v4/projects'] = [];
+    const refused = await sh('line', 'new', 'other', '--metamodels', 'datamodel');
+    expect(refused.code).toBe(1);
+    expect(refused.err).toMatch(/No metamodel "datamodel" on GitLab\. See: metamodel list --remote/);
+    expect(requests.some((q) => q.method === 'POST')).toBe(false);
+  });
+
+  it('line new makes the line in the group the host is set to, as the web form does (not a top-level group)', async () => {
+    const made = remote('lps', { 'README.md': '# lps\n', 'spl.json': '{"name":"lps","version":"1.0.0","kind":"plain","metamodels":{},"modules":{}}' });
+    server['/api/lines'] = { _id: 'line10', name: 'lps', repoId: 10, webUrl: made.webUrl };
+    server['/api/lines/enrolled'] = [{ _id: 'line10', name: 'lps', version: '1.0.0' }];
+    server['/api/lines/line10'] = { _id: 'line10', name: 'lps', version: '1.0.0', repoId: 10, webUrl: made.webUrl, products: [] };
+    server['/api/users/config'] = { primary: 'gitlab', hosts: [{ id: 'gitlab', redirectUri: 'http://localhost:9000/login', defaultNamespace: 'linea/spls' }] };
+    server['/api/lines/namespaces'] = [{ id: 3479, fullPath: 'linea/spls/other' }, { id: 3209, fullPath: 'linea/spls' }, { id: 3170, fullPath: 'modularspl/splalm' }];
+
+    const r = await sh('line', 'new', 'lps', '--plain');
+    expect(r.code).toBe(0);
+    const created = requests.find((q) => q.method === 'POST' && q.path === '/api/lines')!;
+    expect(created.body).toMatchObject({ name: 'lps', kind: 'plain', parentNamespaceId: 3209 });
+
+    // a group named by its path is found by it; one this person may not use is refused before anything is made
+    requests.length = 0;
+    await sh('line', 'new', 'lps2', '--plain', '--namespace', 'modularspl/splalm'); // (the fake host has no repository to bring after it: only what LINEA is asked matters here)
+    expect(requests.find((q) => q.method === 'POST' && q.path === '/api/lines')!.body).toMatchObject({ parentNamespaceId: 3170 });
+    requests.length = 0;
+    const refused = await sh('line', 'new', 'lps3', '--plain', '--namespace', 'nowhere/at-all');
+    expect(refused.code).toBe(1);
+    expect(refused.err).toMatch(/cannot make a line in "nowhere\/at-all"/);
+    expect(requests.some((q) => q.method === 'POST')).toBe(false);
+  });
+
+  it('line new with --local, or with a module only this machine has, stays here, or says what to do', async () => {
+    const local = await sh('line', 'new', 'mine', '--local');
     expect(local.code).toBe(0);
     expect(requests.some((q) => q.method === 'POST')).toBe(false);
     expect(local.out).toMatch(/Created/);
 
-    const refused = await sh('spl', 'new', 'other', '--modules', 'draw');
+    server['/api/v4/projects'] = [];
+    const refused = await sh('line', 'new', 'other', '--modules', 'draw');
     expect(refused.code).toBe(1);
-    expect(refused.err).toMatch(/Publish them .* or make the SPL here with --offline/);
+    expect(refused.err).toMatch(/No module "draw" on GitLab/);
     expect(requests.some((q) => q.method === 'POST')).toBe(false);
   });
 
-  it('spl list puts the SPLs of this machine and of LINEA side by side', async () => {
+  it('line list puts the lines of this machine and of LINEA side by side', async () => {
     publishLine();
     server['/api/lines/enrolled'] = [
       { _id: 'line1', name: 'gis', version: '1.0.0' },
       { _id: 'line5', name: 'elsewhere', version: '2.0.0' },
     ];
     await sh('get', 'gis', '--products', 'none');
-    expect((await sh('spl', 'new', 'only-here', '--local')).code).toBe(0);
+    expect((await sh('line', 'new', 'only-here', '--local')).code).toBe(0);
 
-    const list = await sh('spl', 'list');
+    const list = await sh('line', 'list');
     expect(list.out).toMatch(/gis\s+here \+ LINEA\s+v1\.0\.0/);
-    expect(list.out).toMatch(/only-here\s+here only .*\(push uploads it\)/);
-    expect(list.out).toMatch(/elsewhere\s+LINEA only\s+v2\.0\.0.*\(get elsewhere\)/);
+    expect(list.out).toMatch(/only-here\s+here only\n/);
+    expect(list.out).toMatch(/elsewhere\s+LINEA only\s+v2\.0\.0\n/);
+    expect(list.out).toMatch(/get <name> brings one  ·  push uploads one made here/);
+    // one line each: nothing but the name, where it is and the version
+    for (const row of list.out.split('\n').filter((l) => /^ {2}\S/.test(l))) expect(row.length).toBeLessThan(60);
 
     // --local does not ask the server
     requests.length = 0;
-    const offline = await sh('spl', 'list', '--local');
+    const offline = await sh('line', 'list', '--local');
     expect(requests).toEqual([]);
     expect(offline.out).not.toMatch(/elsewhere/);
 
-    expect(JSON.parse((await sh('spl', 'list', '--json')).out).map((r: { name: string }) => r.name)).toEqual(['elsewhere', 'gis', 'only-here']);
+    expect(JSON.parse((await sh('line', 'list', '--json')).out).map((r: { name: string }) => r.name)).toEqual(['elsewhere', 'gis', 'only-here']);
   });
 
-  it('spl list says so when LINEA does not answer', async () => {
+  it('in server mode with no sign-in, get updates a line that is here and line new makes one here, saying so', async () => {
+    publishLine();
+    expect((await sh('get', 'gis', '--products', 'none')).code).toBe(0);
+    fs.writeFileSync(path.join(process.env['LINEA_HOME']!, '.linea', 'credentials.json'), JSON.stringify({ mode: 'server', workdir: path.join(tmp, 'ws') }));
+    requests.length = 0;
+
+    const again = await sh('get', 'gis');
+    expect(again.code).toBe(0);
+    expect(again.err).not.toMatch(/signed in/);
+    expect(requests).toEqual([]);
+
+    const made = await sh('line', 'new', 'solo', '--plain');
+    expect(made.code).toBe(0);
+    expect(made.out).toMatch(/✓ Created solo/);
+    expect(made.out).toMatch(/Not signed in to \S+: it is only on this machine\. After login, push uploads it to LINEA\./);
+    expect(requests).toEqual([]);
+  });
+
+  it('line list, in server mode with no sign-in, lists the lines of this machine and says login adds those of LINEA', async () => {
+    expect((await sh('line', 'new', 'only-here', '--local')).code).toBe(0);
+    fs.writeFileSync(path.join(process.env['LINEA_HOME']!, '.linea', 'credentials.json'), JSON.stringify({ mode: 'server', workdir: path.join(tmp, 'ws') }));
+    requests.length = 0;
+    const r = await sh('line', 'list');
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/only-here\s+here only\n/);
+    expect(r.out).toMatch(/Not signed in to .*: only the lines on this machine\. login shows the lines of LINEA too\./);
+    expect(requests).toEqual([]);
+  });
+
+  it('line list says so when LINEA does not answer', async () => {
     delete server['/api/lines/enrolled'];
-    const r = await sh('spl', 'list');
+    const r = await sh('line', 'list');
     expect(r.out).toMatch(/LINEA did not answer/);
   });
 
-  it('product new, in an SPL that is on LINEA, makes the product there and brings it into the folder', async () => {
+  it('product new, signed out in a line that is on LINEA, makes it here, and push makes it on LINEA once signed in', async () => {
+    publishLine();
+    await sh('get', 'gis', '--products', 'none');
+    const lineDir = path.join(tmp, 'ws', 'gis');
+    process.chdir(lineDir);
+    const credentials = path.join(process.env['LINEA_HOME']!, '.linea', 'credentials.json');
+    const signedIn = fs.readFileSync(credentials, 'utf8');
+    fs.writeFileSync(credentials, JSON.stringify({ mode: 'server', workdir: path.join(tmp, 'ws') }));
+    requests.length = 0;
+
+    const made = await sh('product', 'new', 'web', '--features', 'Gis');
+    expect(made.err).not.toMatch(/✗/);
+    expect(made.code).toBe(0);
+    expect(made.out).toMatch(/Not signed in to \S+: LINEA does not have it yet\. push, signed in, makes it there and uploads it/);
+    expect(requests).toEqual([]);
+    expect(fs.readFileSync(path.join(lineDir, '.git', 'info', 'exclude'), 'utf8')).toMatch(/^\/web\/$/m);
+    expect((await sh('status')).out).toMatch(/web\s+product\s+not on LINEA yet/);
+    expect((await sh('product', 'list')).out).toMatch(/web\s+v0\.0\.0\s+not on LINEA yet/);
+    expect((await sh('push')).out).toMatch(/! gis: web not on LINEA yet: push, signed in, makes it there\./);
+    expect(git(lineDir, 'status', '--porcelain').trim()).toBe('');
+
+    fs.writeFileSync(credentials, signedIn);
+    const product = remote('web', { '.linea/spec.json': '{"basicData":{"name":"web","version":"0.0.0"}}' });
+    server['/api/products'] = { _id: 'prod9', spec: { basicData: { name: 'web' } }, repo: { id: 33, webUrl: product.webUrl } };
+    const pushed = await sh('push');
+    expect(pushed.out).toMatch(/✓ web: made on LINEA and uploaded/);
+    expect(requests.find((q) => q.method === 'POST' && q.path === '/api/products')!.body).toMatchObject({ lineId: 'line1', spec: { basicData: { name: 'web' }, features: ['Gis'] } });
+    expect(readOrigin(path.join(lineDir, 'web'))).toMatchObject({ kind: 'product', productId: 'prod9', projectId: 33, lineId: 'line1' });
+    expect(git(product.bare, 'ls-tree', '-r', '--name-only', 'main')).toMatch(/^\.linea\/models\//m);
+    expect((await sh('status')).out).not.toMatch(/not on LINEA yet/);
+  });
+
+  it('product new, in a line that is on LINEA, makes the product there and brings it into the folder', async () => {
     publishLine();
     await sh('get', 'gis', '--products', 'none');
     const lineDir = path.join(tmp, 'ws', 'gis');
@@ -483,17 +627,17 @@ describe('one step each way', () => {
     expect(r.out).toMatch(/✓ Created web on LINEA, and it is here/);
     expect(requests.find((q) => q.method === 'POST' && q.path === '/api/products')!.body).toMatchObject({ lineId: 'line1', spec: { basicData: { name: 'web' }, features: ['Gis'] } });
     expect(readOrigin(path.join(lineDir, 'web'))).toMatchObject({ kind: 'product', productId: 'prod9', projectId: 33 });
-    // it is a repository of its own that the SPL's git leaves alone, so one push sends each where it belongs
+    // it is a repository of its own that the line's git leaves alone, so one push sends each where it belongs
     expect(git(lineDir, 'status', '--porcelain').trim()).toBe('');
   });
 
-  it('push of an SPL that is only here uploads it; with --local it says what to do', async () => {
+  it('push of a line that is only here uploads it; with --local it says what to do', async () => {
     const made = remote('draft', { 'README.md': '# draft\n' });
     server['/api/lines'] = { _id: 'line3', name: 'draft', repoId: 3, webUrl: made.webUrl };
     server['/api/users/config'] = { primary: 'gitlab', hosts: [{ id: 'gitlab', redirectUri: 'http://localhost:9000/login' }] };
     fs.mkdirSync(path.join(tmp, 'ws'), { recursive: true });
     process.chdir(path.join(tmp, 'ws'));
-    expect((await sh('spl', 'new', 'draft', '--local', '--kind', 'plain')).code).toBe(0);
+    expect((await sh('line', 'new', 'draft', '--local', '--kind', 'plain')).code).toBe(0);
     process.chdir(path.join(tmp, 'ws', 'draft'));
 
     const refused = await sh('push', '--local');
@@ -505,7 +649,7 @@ describe('one step each way', () => {
     expect(readOrigin(path.join(tmp, 'ws', 'draft'))).toMatchObject({ lineId: 'line3' });
   });
 
-  it('get with no name updates the SPLs you have (the one you are in, else those of the workspace); with none, it lists what there is', async () => {
+  it('get with no name updates the lines you have (the one you are in, else those of the workspace); with none, it lists what there is', async () => {
     publishLine();
     // nothing here yet: it says what there is to get
     expect((await sh('get')).out).toMatch(/Get one with: get <name>/);
@@ -519,7 +663,7 @@ describe('one step each way', () => {
 });
 
 describe('web and repo', () => {
-  it('say where the SPL and its products are, from where they were cloned', async () => {
+  it('say where the line and its products are, from where they were cloned', async () => {
     const { spl } = publishLine();
     await sh('get', 'gis');
     process.chdir(path.join(tmp, 'ws', 'gis'));

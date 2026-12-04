@@ -6,9 +6,9 @@ import { listFilesOf, readFileOf, repoPathOf } from '../codeview.js';
 import { type DepGraph, type GraphNode } from '../depgraph.js';
 import { pageView, staticTab, type DetailView, type ListItem, type Opened, type TabBody } from '../detail.js';
 import { gitSettings, remotePackages } from '../git.js';
-import { readOrigin } from '../gitops.js';
+import { linesUsing, noLineUses, readOrigin } from '../gitops.js';
 import { packageGraph } from '../graphs.js';
-import { listLocalPackages, splsUsing, type LocalPackage } from '../workspace.js';
+import { listLocalPackages, type LocalPackage } from '../workspace.js';
 
 const MANIFEST: Record<PackageKind, string> = { module: '.linea/module.json', metamodel: 'metamodel.json' };
 const LOCATION = /^(gitlab|github):/;
@@ -41,7 +41,7 @@ function filesTab(pkg: { kind: PackageKind }, target: Parameters<typeof listFile
 export function localPackageRows(workdir: string, pkg: LocalPackage): DialogRow[] {
   const manifest = readManifest(pkg);
   const origin = readOrigin(pkg.dir);
-  const users = splsUsing({ workdir, pkg });
+  const users = linesUsing(workdir, pkg);
   const needs = manifest.requires ?? {};
   const modules = pkg.kind === 'module' ? named((needs as { modules?: Record<string, string> }).modules) : [];
   const metamodels = pkg.kind === 'module' ? named((needs as { metamodels?: Record<string, string> }).metamodels) : named(needs as Record<string, string>);
@@ -53,7 +53,7 @@ export function localPackageRows(workdir: string, pkg: LocalPackage): DialogRow[
     ...(pkg.kind === 'module' ? [{ label: 'needs modules', items: modules }] : []),
     { label: 'needs metamodels', items: metamodels },
     ...(pkg.kind === 'module' ? [{ label: 'offers', items: Object.keys(manifest.offers ?? {}) }] : []),
-    { label: 'used by', ...(users.length ? { items: users } : { value: pkg.kind === 'module' ? 'no SPL of this workspace' : 'modules (a metamodel is only used through them)', tone: 'dim' as const }) },
+    { label: 'used by', ...(users.length ? { items: users } : { value: noLineUses(pkg.kind), tone: 'dim' as const }) },
   ];
 }
 
@@ -72,7 +72,7 @@ export function remotePackageRows(found: PackageSummary): DialogRow[] {
 
 /** What is said of a node of a graph while it is selected (the full page is one key away). */
 export async function describeGraphNode(workdir: string, node: GraphNode): Promise<DialogRow[]> {
-  if (node.type === 'spl') return [{ label: 'about', value: `${node.label}: the SPL this graph starts from`, tone: 'dim' }];
+  if (node.type === 'spl') return [{ label: 'about', value: `${node.label}: the line this graph starts from`, tone: 'dim' }];
   const local = listLocalPackages(workdir).find((p) => p.location === node.id);
   if (local) return localPackageRows(workdir, local);
   if (LOCATION.test(node.id)) {
@@ -85,7 +85,7 @@ export async function describeGraphNode(workdir: string, node: GraphNode): Promi
 /** A package of your workspace: what it is, what it needs, its files, who uses it. */
 export function localPackageDetail(workdir: string, pkg: LocalPackage, tab?: string): DetailView {
   const origin = readOrigin(pkg.dir);
-  const users = splsUsing({ workdir, pkg });
+  const users = linesUsing(workdir, pkg);
   const rows = localPackageRows(workdir, pkg);
   const graph = (): DepGraph => packageGraph(workdir, pkg);
   return {
@@ -105,12 +105,12 @@ export function localPackageDetail(workdir: string, pkg: LocalPackage, tab?: str
         },
       },
       { id: 'files', label: 'Files', load: filesTab(pkg, { kind: 'local', title: pkg.name, dir: pkg.dir }, (rel) => async () => ({ kind: 'file', dir: pkg.dir, rel })) },
-      staticTab('usedby', 'Used by', { list: users.map((name) => ({ id: name, spans: [{ text: name }] })), empty: pkg.kind === 'module' ? 'No SPL of this workspace uses it.' : 'A metamodel is only used through modules.' }, users.length),
+      staticTab('usedby', 'Used by', { list: users.map((name) => ({ id: name, spans: [{ text: name }] })), empty: pkg.kind === 'module' ? 'No line of this workspace uses it.' : 'A metamodel is only used through modules.' }, users.length),
     ],
   };
 }
 
-const textPage = (kind: PackageKind, location: string, rel: string): DetailView =>
+const textPage = (location: string, rel: string): DetailView =>
   pageView({
     kind: 'item',
     title: rel,
@@ -133,7 +133,7 @@ export function remotePackageDetail(found: PackageSummary, tab?: string): Detail
     ...(tab ? { tab } : {}),
     tabs: [
       staticTab('summary', 'Summary', { rows }),
-      { id: 'files', label: 'Files', load: filesTab(found, { kind: 'remote', title: found.name, repo: repoPathOf(found.location), ref: 'main' }, (rel) => async () => ({ kind: 'view', view: textPage(found.kind, found.location, rel) })) },
+      { id: 'files', label: 'Files', load: filesTab(found, { kind: 'remote', title: found.name, repo: repoPathOf(found.location), ref: 'main' }, (rel) => async () => ({ kind: 'view', view: textPage(found.location, rel) })) },
     ],
   };
 }

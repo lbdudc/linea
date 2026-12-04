@@ -10,7 +10,7 @@ export interface Session {
   /** the sign-in is there but the server no longer takes it */
   expired?: boolean;
   user?: { userId: string; username: string; hosts?: string[]; activeHost?: string | null };
-  /** where SPLs, modules and metamodels live side by side */
+  /** where lines, modules and metamodels live side by side */
   workdir?: string;
   /** the folder commands act in: the one the shell was started in, or the one the window was opened in (and `cd` moved to) */
   cwd?: string;
@@ -82,9 +82,9 @@ export interface CommandContext {
   print: (text: string, kind?: 'output' | 'info' | 'error') => void;
   /** the window only: show (or, with null, close) a panel over the conversation; one-shot commands have none and only print */
   dialog?: (view: DialogView | null) => void;
-  /** the window only: a thing with tabs (an SPL, a module, a graph to pick a node from); null closes it */
+  /** the window only: a thing with tabs (a line, a module, a graph to pick a node from); null closes it */
   detail?: (view: DetailView | null) => void;
-  /** the window only: the guided way to make an SPL, a module or a metamodel (`spl new` with no name) */
+  /** the window only: the guided way to make a line, a module or a metamodel (`line new` with no name) */
   wizard?: (mode: 'spl' | 'module' | 'metamodel' | 'product') => void;
   /** the window only: show a file in the code panel, at a line */
   showFile?: (file: string, line?: number) => void;
@@ -108,11 +108,15 @@ export interface Command {
    * machine, by the mode), `machine` (this machine only, or git: the default).
    */
   where?: 'server' | 'both' | 'machine';
+  /** of `both`: without a sign-in it does its part on this machine and says so (a listing, a page, a line made here) */
+  worksHere?: boolean;
+  /** it acts on the window and nothing else (`clear`, `cd`): a shell refuses it, with this to say what to do there instead */
+  windowOnly?: string;
   /** it can be given up while it runs (Esc in the window) */
   cancellable?: boolean;
-  /** it still works, but is not listed: what it did is part of another command now (`spl modules` is in `spl show`) */
+  /** it cannot be typed and is not listed: other commands run it (`open --web` runs `browse`) */
   hidden?: boolean;
-  /** what its argument is, for completion: a product of the SPL you are in, an SPL (of LINEA or here), a place `cd` goes to, a file */
+  /** what its argument is, for completion: a product of the line you are in, a line (of LINEA or here), a place `cd` goes to, a file */
   arg?: 'product' | 'spl' | 'place' | 'file' | 'line' | 'module' | 'metamodel' | 'target' | 'module+' | 'splmodule' | 'hostmodule' | 'hostmetamodel' | 'command';
   /** the few words its first argument can be (`mode server|offline`): offered when it is typed */
   choices?: string[];

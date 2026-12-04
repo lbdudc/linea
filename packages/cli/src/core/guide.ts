@@ -32,7 +32,7 @@ export interface GuideState {
   /** server or offline */
   mode: 'server' | 'offline';
   user?: string;
-  /** how many SPLs this machine has in the workspace */
+  /** how many lines this machine has in the workspace */
   spls: number;
   line?: Checkout;
   product?: Checkout;
@@ -104,7 +104,7 @@ export function guideState(
 }
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
-const whereStand = (n: number): string => (n === 1 ? 'where your SPL stands' : `where your ${n} SPLs stand`);
+const whereStand = (n: number): string => (n === 1 ? 'where your line stands' : `where your ${n} lines stand`);
 
 /** The few things worth doing next, most useful first. */
 export function tipsFor(state: GuideState): Tip[] {
@@ -134,13 +134,13 @@ export function tipsFor(state: GuideState): Tip[] {
     if (state.product) {
       tips.push({ command: 'open', why: `edit ${state.product.name} in your editor` });
       tips.push({ command: 'product show', why: 'its features and models, and what is missing' });
-      tips.push({ command: 'check', why: 'do its features and models fit its SPL?' });
+      tips.push({ command: 'check', why: 'do its features and models fit its line?' });
       tips.push({ command: 'generate --preview out', why: 'derive it into a folder to look at' });
     } else {
       tips.push({ command: 'open', why: `edit ${state.line!.name} in your editor, with its modules` });
       tips.push({ command: 'check', why: 'do the modules fit together?' });
-      tips.push({ command: 'product new <name>', why: 'add a product to this SPL' });
-      tips.push({ command: 'spl add <module>', why: 'use another module' });
+      tips.push({ command: 'product new <name>', why: 'add a product to this line' });
+      tips.push({ command: 'line add <module>', why: 'use another module' });
     }
     tips.push({ command: 'status', why: 'where this stands against LINEA' });
     return dedupe(tips).slice(0, 5);
@@ -148,21 +148,21 @@ export function tipsFor(state: GuideState): Tip[] {
 
   if (!state.signedIn) {
     if (state.mode === 'offline') {
-      tips.push({ command: 'spl new <name>', why: 'start an SPL on this machine' });
-      tips.push({ command: 'mode server', why: 'connect to LINEA: your SPLs there, and git access' });
+      tips.push({ command: 'line new <name>', why: 'start a line on this machine' });
+      tips.push({ command: 'mode server', why: 'connect to LINEA: your lines there, and git access' });
     } else {
-      tips.push({ command: 'login', why: 'sign in to LINEA: your SPLs there, and git access' });
+      tips.push({ command: 'login', why: 'sign in to LINEA: your lines there, and git access' });
       tips.push({ command: 'mode offline', why: 'or work on this machine only' });
     }
     if (state.spls) tips.push({ command: 'status', why: whereStand(state.spls) });
     tips.push({ command: 'doctor', why: 'check that git and an editor are in place' });
     return tips.slice(0, 5);
   }
-  tips.push({ command: 'spl list', why: 'your SPLs, here and on LINEA' });
-  tips.push({ command: 'get <spl>', why: 'bring one to work on' });
-  tips.push({ command: 'spl new <name>', why: 'make a new one on LINEA, here in one step' });
+  tips.push({ command: 'line list', why: 'your lines, here and on LINEA' });
+  tips.push({ command: 'get <line>', why: 'bring one to work on' });
+  tips.push({ command: 'line new <name>', why: 'make a new one on LINEA, here in one step' });
   if (state.spls) tips.push({ command: 'status', why: whereStand(state.spls) });
-  tips.push({ command: 'module list --remote', why: 'the modules available on your git host' });
+  tips.push({ command: 'module list', why: 'your modules, here and on your git host' });
   return tips.slice(0, 5);
 }
 
@@ -178,11 +178,11 @@ export const EVERYDAY = [
   'status',
   'open',
   'check',
-  'spl list',
-  'spl new',
+  'line list',
+  'line new',
   'product new',
   'generate',
-  'spl add',
+  'line add',
   'module list',
   'login',
 ] as const;
@@ -210,7 +210,7 @@ export function rankCommands(names: string[], tips: Tip[]): string[] {
   return order;
 }
 
-/** `guideState`, with the git status of the SPL and of the product asked for together and without blocking. */
+/** `guideState`, with the git status of the line and of the product asked for together and without blocking. */
 export async function guideStateAsync(session: Session, folder: FolderContext = findContext(session.cwd ?? process.cwd())): Promise<GuideState> {
   const [line, product] = await Promise.all([
     folder.line ? checkoutOfAsync(folder.line.name, folder.line.dir) : undefined,

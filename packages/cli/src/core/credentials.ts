@@ -64,17 +64,46 @@ export function storedGit(state: StoredState = loadState()): StoredGit | undefin
   return state.git && state.git.server === serverOf(state) ? state.git : undefined;
 }
 
-export function loadState(): StoredState {
-  try {
-    return JSON.parse(fs.readFileSync(file(), 'utf8')) as StoredState;
-  } catch {
-    return {};
+/** What is kept, or `undefined` when the file is there but cannot be read (another process is writing it): never taken for empty. */
+function readState(): StoredState | undefined {
+  for (let tries = 0; tries < 20; tries++) {
+    let text: string;
+    try {
+      text = fs.readFileSync(file(), 'utf8');
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
+      continue;
+    }
+    try {
+      return JSON.parse(text) as StoredState;
+    } catch {
+      Bun.sleepSync(10);
+    }
   }
+  return undefined;
 }
 
+export function loadState(): StoredState {
+  return readState() ?? {};
+}
+
+/** Written whole or not at all (a file beside it, then renamed), so the window, a shell and git's helper never read half of it. */
 function write(state: StoredState): void {
   fs.mkdirSync(dir(), { recursive: true });
-  fs.writeFileSync(file(), JSON.stringify(state, null, 2), { mode: 0o600 });
+  const next = `${file()}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(next, JSON.stringify(state, null, 2), { mode: 0o600 });
+  for (let tries = 0; ; tries++) {
+    try {
+      fs.renameSync(next, file());
+      break;
+    } catch (e) {
+      if (tries >= 20) {
+        fs.rmSync(next, { force: true });
+        throw e;
+      }
+      Bun.sleepSync(10);
+    }
+  }
   try {
     fs.chmodSync(file(), 0o600);
   } catch {
@@ -83,7 +112,9 @@ function write(state: StoredState): void {
 }
 
 export function saveState(patch: Partial<StoredState>): StoredState {
-  const next = { ...loadState(), ...patch };
+  const current = readState();
+  if (!current) return { ...patch };
+  const next = { ...current, ...patch };
   write(next);
   return next;
 }
@@ -100,6 +131,8 @@ export function resolveMode(state: StoredState = loadState()): Mode {
 
 /** Signing out keeps the mode, the server and the settings; it drops the sign-in and every git access that came with it. */
 export function clearAuth(): void {
-  const { mode, baseUrl, workdir, editor, theme, layout } = loadState();
+  const state = readState();
+  if (!state) throw new Error(`${file()} cannot be read just now: try again.`);
+  const { mode, baseUrl, workdir, editor, theme, layout } = state;
   write({ ...(mode ? { mode } : {}), baseUrl, workdir, editor, theme, layout });
 }

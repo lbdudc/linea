@@ -11,7 +11,7 @@ const KEPT = ['baseUrl', 'user', 'workdir', 'editor', 'theme', 'mode'] as const;
 export function persistSession(patch: Partial<Session>): void {
   const kept: Record<string, unknown> = {};
   for (const key of KEPT) if (key in patch) kept[key] = patch[key];
-  saveState(kept);
+  if (Object.keys(kept).length) saveState(kept);
 }
 
 /**

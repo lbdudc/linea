@@ -1,6 +1,7 @@
 import type { MetamodelEngine } from '../modules/index.js'
 import type { PackageSource } from '../modules/index.js'
 import { InvalidArgumentError } from '../errors.js'
+import { createFsPackageSource } from '../modules/packages/source.js'
 
 /**
  * What a workspace needs from whoever embeds it, and linea-core does not have: a metamodel engine (bango) and, when the workspace
@@ -9,7 +10,7 @@ import { InvalidArgumentError } from '../errors.js'
 export interface WorkspaceHost {
   createEngine: () => MetamodelEngine
   /** wraps the workspace's own package source so a location of a git host resolves too (default: the folders only) */
-  sourceOf?: (folders: PackageSource) => PackageSource
+  sourceOf?: (folders: PackageSource, workdir: string) => PackageSource
 }
 
 let host: WorkspaceHost | undefined
@@ -24,4 +25,7 @@ const workspaceHost = (): WorkspaceHost => {
 }
 
 export const createEngine = (): MetamodelEngine => workspaceHost().createEngine()
-export const packageSourceOf = (folders: PackageSource): PackageSource => workspaceHost().sourceOf?.(folders) ?? folders
+export const packageSourceOf = (workdir: string): PackageSource => {
+  const folders = createFsPackageSource({ root: workdir })
+  return workspaceHost().sourceOf?.(folders, workdir) ?? folders
+}

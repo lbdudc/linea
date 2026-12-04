@@ -25,15 +25,22 @@ export function featureNamesOf(uvl: string): string[] {
 /** Where a product keeps its feature selection: a model of the feature metamodel. */
 export const selectionPathOf = (productDir: string): string => path.join(productDir, '.linea', 'models', 'featureselection.featureselection');
 
-/** The features the SPL's feature model does not have, among `wanted` (the composed model is what products choose from). */
+/** The features a product selects: those of its spec and those of its selection model (where a line of modules or a project keeps them). */
+export function selectedFeatures(productDir: string, spec: { features?: unknown } | undefined): string[] {
+  const file = selectionPathOf(productDir);
+  const inModel = fs.existsSync(file) ? [...fs.readFileSync(file, 'utf8').matchAll(/^\s*select\s+(\S+)/gm)].map((m) => m[1] as string) : [];
+  return [...new Set([...(Array.isArray(spec?.features) ? (spec.features as string[]) : []), ...inModel])];
+}
+
+/** The features the line's feature model does not have, among `wanted` (the composed model is what products choose from). */
 export function unknownFeatures(lineDir: string, wanted: readonly string[]): string[] {
   const known = new Set(featureNamesOf(readLocalModelAsUvl(lineDir)));
   return wanted.filter((feature) => !known.has(feature));
 }
 
 /**
- * Writes the selection model of a product from the features of its spec (the root is always in; what the SPL asks of every product is
- * what the starting selection already has, so those are kept). A product that has no selection model yet (a plain SPL's) is left alone.
+ * Writes the selection model of a product from the features of its spec (the root is always in; what the line asks of every product is
+ * what the starting selection already has, so those are kept). A product that has no selection model yet (a plain line's) is left alone.
  */
 export function writeProductSelection(lineDir: string, productDir: string, features: readonly string[]): void {
   const file = selectionPathOf(productDir);
@@ -41,17 +48,17 @@ export function writeProductSelection(lineDir: string, productDir: string, featu
   const names = featureNamesOf(readLocalModelAsUvl(lineDir));
   const root = names[0];
   if (!root) return;
-  const current = [...fs.readFileSync(file, 'utf8').matchAll(/^\s*select\s+(\S+)/gm)].map((m) => m[1] as string);
+  const current = selectedFeatures(productDir, {});
   const chosen = [...new Set([...current, ...features])].filter((feature) => feature !== root);
   fs.writeFileSync(file, selectionText({ model: root, features: chosen }));
 }
 
-/** Takes features out of the selection model (the ones the SPL asks of every product come back with the next check). */
+/** Takes features out of the selection model (the ones the line asks of every product come back with the next check). */
 export function removeFromProductSelection(lineDir: string, productDir: string, removed: readonly string[]): void {
   const file = selectionPathOf(productDir);
   if (!fs.existsSync(file)) return;
   const root = featureNamesOf(readLocalModelAsUvl(lineDir))[0];
   if (!root) return;
-  const current = [...fs.readFileSync(file, 'utf8').matchAll(/^\s*select\s+(\S+)/gm)].map((m) => m[1] as string);
+  const current = selectedFeatures(productDir, {});
   fs.writeFileSync(file, selectionText({ model: root, features: current.filter((feature) => !removed.includes(feature)) }));
 }

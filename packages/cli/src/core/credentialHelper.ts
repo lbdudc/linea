@@ -2,10 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { answerCredentialRequest, parseCredentialRequest } from '@lbdudc/linea-git';
+import { config } from './config.js';
+import { loadState, resolveMode, saveState, serverOf, storedGit, type StoredGit } from './credentials.js';
 import { gitSettings, type GitSettings } from './git.js';
 
 /**
- * `linea credential get|store|erase`: a git credential helper. A clone of an SPL asks it for the token when git talks to the host, so
+ * `linea credential get|store|erase`: a git credential helper. A clone of a line asks it for the token when git talks to the host, so
  * `git push` works in it with no token written anywhere but `~/.linea` (or the environment). It answers only for the host LINEA is
  * set up for, and never prompts.
  *
@@ -29,6 +31,36 @@ export function answer(input: string, settings: GitSettings): string {
   // a token of GitLab goes with any name but an empty one ("oauth2" is what it documents); GitHub takes "x-access-token"
   const username = settings.username ?? (settings.config.provider === 'github' ? 'x-access-token' : 'oauth2');
   return answerCredentialRequest(input, { host: hostOf(settings), username, token: settings.token });
+}
+
+/**
+ * Before answering a `get`: the git token LINEA's server has now, kept over the stored one. The server renews its OAuth token (a sign-in
+ * on the web is enough) and the host revokes the copy kept here with it, so the stored one may be refused. Without the server, a sign-in
+ * or a token from LINEA, the stored one is used as before.
+ */
+export async function renewFromServer(env: NodeJS.ProcessEnv = process.env, fetchFn: typeof fetch = fetch): Promise<void> {
+  const state = loadState();
+  const stored = storedGit(state);
+  const jwt = config.DEV_TOKEN || state.token;
+  if (stored?.source !== 'server' || !jwt || resolveMode(state) === 'offline') return;
+  if (env['LINEA_GIT_TOKEN'] || env['GITLAB_TOKEN'] || env['GITHUB_TOKEN']) return;
+  const ask = (token: string) => fetchFn(`${serverOf(state)}/api/users/git-credentials`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000) });
+  try {
+    let res = await ask(jwt);
+    if (res.status === 401 && !config.DEV_TOKEN) {
+      const renewed = await fetchFn(`${serverOf(state)}/api/users/loginFromServiceToken`, { method: 'POST', headers: { Authorization: `Bearer ${jwt}` }, signal: AbortSignal.timeout(5000) });
+      if (!renewed.ok) return;
+      const { token } = (await renewed.json()) as { token?: string };
+      if (!token) return;
+      saveState({ token });
+      res = await ask(token);
+    }
+    if (!res.ok) return;
+    const creds = (await res.json()) as Omit<StoredGit, 'server' | 'source'> | null;
+    if (creds?.token) saveState({ git: { ...creds, server: stored.server, source: 'server' } });
+  } catch {
+    /* the stored token is still there to answer with */
+  }
 }
 
 /** What `linea credential <op>` prints for the request on stdin. */

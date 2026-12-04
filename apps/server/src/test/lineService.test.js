@@ -556,3 +556,19 @@ test('findProductsByLineId({ cutOnInfra: true }) aborts when a product spec cann
 beforeAll(setup);
 afterEach(clear);
 afterAll(teardown);
+test('a name taken by a line of yours whose repository is gone from the git host is free; one whose repository is there is not', async () => {
+  const user = await new User({ username: 'owner', password: await bcrypt.hash('password', 10) }).save();
+  vi.spyOn(GitLabSession.prototype, 'createGroup').mockReturnValue(JSON.parse(createGroupMock));
+  vi.spyOn(GitLabSession.prototype, 'createProject').mockReturnValue(JSON.parse(createRepositoryMock));
+  vi.spyOn(GitLabSession.prototype, 'createFile').mockReturnValue(JSON.parse(createFileMock));
+  const getRepository = vi.spyOn(GitLabProvider.prototype, 'getRepository').mockResolvedValue({ id: 1 });
+  const old = await new Line({ name: 'Modular', version: '1.0.0', repoId: 2497, namespaceId: 1, ownerId: user._id, webUrl: 'https://gitlab.test/modular' }).save();
+
+  await expect(lineService.createLine({ name: 'Modular', version: '1.0.0', description: 'x', userId: user._id }))
+    .rejects.toMatchObject({ line: { name: 'Modular', webUrl: 'https://gitlab.test/modular' } });
+
+  getRepository.mockRejectedValue(Object.assign(new Error('404 Project Not Found'), { status: 404 }));
+  const made = await lineService.createLine({ name: 'Modular', version: '1.0.0', description: 'x', userId: user._id });
+  expect(String(made._id)).not.toBe(String(old._id));
+  expect(await Line.findById(old._id)).toMatchObject({ name: `Modular~deleted-${old._id}`, deletedName: 'Modular' });
+});

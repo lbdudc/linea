@@ -65,7 +65,8 @@ export default class LineService {
           const foundLine = await this.lineRepository.findByName(name, { session });
 
           if (foundLine) {
-              throw new AlreadyExistentLineError();
+              if (!(await this.#repositoryGone({ line: foundLine, user: creator }))) throw new AlreadyExistentLineError(foundLine);
+              await this.#forgetGone(foundLine, { session });
           }
 
           const line = new Line({ name, version, description, kind, metamodels: kind === 'project' ? Object.keys(metamodels) : [], ownerId: userId, gitHost: host });
@@ -431,11 +432,15 @@ export default class LineService {
     if (prune) {
       const allLines = await this.lineRepository.getAll();
       for (const line of allLines) {
-        if (line.archived || hostOf(line) !== host) continue;
+        if (isLineDeleted(line) || hostOf(line) !== host) continue;
         if (line.repoId && !liveIdSet.has(line.repoId)) {
-          line.archived = true;
-          await this.lineRepository.save(line);
-          archived.push({ id: line._id, name: line.name });
+          const name = line.name;
+          if (await this.#repositoryGone({ line, user })) await this.#forgetGone(line);
+          else if (!line.archived) {
+            line.archived = true;
+            await this.lineRepository.save(line);
+          } else continue;
+          archived.push({ id: line._id, name });
         }
       }
     }
@@ -525,9 +530,35 @@ export default class LineService {
     return Object.fromEntries(entries.filter(Boolean));
   };
 
+  #repositoryGone = async ({ line, user }) => {
+    if (!line.repoId || String(line.ownerId) !== String(user._id)) return false;
+    const host = hostOf(line);
+    try {
+      await getGitProvider({ host }).getRepository({ token: tokenFor(user, host), id: line.repoId });
+      return false;
+    } catch (error) {
+      return error?.status === 404;
+    }
+  };
+
+  #forgetGone = async (line, { session } = {}) => {
+    console.warn(`[lines] "${line.name}" is no longer on ${hostOf(line)} (repository ${line.repoId}): it is kept as deleted, and its name is free`);
+    line.deletedName = line.name;
+    line.name = `${line.name}~deleted-${line._id}`;
+    line.deletedAt = new Date();
+    line.archived = true;
+    await this.lineRepository.save(line, session ? { session } : undefined);
+    forgetLineProject(line.repoId);
+  };
+
   deleteLine = async ({ id, userId, keepProductIds = [] }) => {
     const line = await this.lineRepository.findById(id);
     if (isLineDeleted(line)) throw new LineNotFoundError();
+    const owner = await this.userRepository.findById(userId);
+    if (owner && await this.#repositoryGone({ line, user: owner })) {
+      await this.#forgetGone(line);
+      return;
+    }
     const git = getGitProvider({ host: hostOf(line) });
     const products = await this.productRepository.findByLineId(id);
     const keep = keepProductIds.map(String);

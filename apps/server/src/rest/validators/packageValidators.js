@@ -119,8 +119,9 @@ const somethingToPin = check('modules').custom((_, { req }) => req.body?.modules
 
 // `base`: the modules and metamodels the person read (`{ modules, metamodels }`): refused when someone changed them since
 const baseRule = check('base').optional({ nullable: true }).isObject().withMessage('error_messages.internal_error')
+const updateRule = check('update').optional({ nullable: true }).custom((v) => v === true || v === false || typeof v === 'string').withMessage('error_messages.internal_error')
 
-export const saveLineModulesValidator = () => [rangesRule('modules'), rangesRule('metamodels'), somethingToPin, baseRule, bumpRule, handle]
+export const saveLineModulesValidator = () => [rangesRule('modules'), rangesRule('metamodels'), somethingToPin, baseRule, bumpRule, updateRule, handle]
 export const checkLineModulesValidator = () => [rangesRule('modules'), rangesRule('metamodels'), handle]
 
 const locationRule = (source) => source('location').isString().matches(/^[a-z]+:\S+$/).withMessage('error_messages.internal_error')

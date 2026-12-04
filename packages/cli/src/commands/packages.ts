@@ -3,23 +3,37 @@ import path from 'node:path';
 import { clonePackage, publishFolder, type PackageKind, type PackageSummary } from '@lbdudc/linea-git';
 import { flagString, parseFlags } from '../core/args.js';
 import { findContext } from '../core/context.js';
-import { helperCommand, readOrigin } from '../core/gitops.js';
+import { helperCommand, linesUsing, noLineUses, readOrigin } from '../core/gitops.js';
 import { gitProviderOf, gitSettings, hostLabel, remotePackages } from '../core/git.js';
-import { bumpPackageVersion, changeProductFeatures, nextVersion, readLocalProductSpec, splsUsing } from '../core/workspace.js';
-import { createLocalPackage, isModularLine, listLocalPackages, updateLocalLineLock, type LocalPackage } from '../core/workspace.js';
+import { bumpPackageVersion, changeProductFeatures, nextVersion, readLocalProductSpec } from '../core/workspace.js';
+import { createLocalPackage, listLocalPackages, updateLocalLineLock } from '../core/workspace.js';
 import { displayPath, resolvePath } from '../core/workdir.js';
+import { modeOf, shortServer } from '../core/mode.js';
 import { localPackageDetail, remotePackageDetail } from '../core/details/package.js';
 import { commandNamed } from './lookup.js';
 import type { Command, CommandContext } from './types.js';
-import { requireLine, workdirOf } from './util.js';
-import { removeFromProductSelection, unknownFeatures, writeProductSelection } from '../core/selection.js';
+import { requireLine, table, workdirOf } from './util.js';
+import { hasPackages, lineKind, plainLine, refreshComposedModel, resolvePackage } from './modules.js';
+import { changeLine } from './lineSync.js';
 
-const DIRS: Record<PackageKind, string> = { module: 'modules', metamodel: 'metamodels' };
+const readLock = (lineDir: string): Record<string, unknown> => {
+  try {
+    return (JSON.parse(fs.readFileSync(path.join(lineDir, 'linea.lock.json'), 'utf8')) as { packages?: Record<string, unknown> }).packages ?? {};
+  } catch {
+    return {};
+  }
+};
+import { removeFromProductSelection, selectedFeatures, unknownFeatures, writeProductSelection } from '../core/selection.js';
+
+interface PackageRow {
+  name: string;
+  version?: string;
+  here: boolean;
+  remote?: string;
+}
+
 const MANIFEST: Record<PackageKind, string> = { module: '.linea/module.json', metamodel: 'metamodel.json' };
 const LOCATION = /^(gitlab|github):(.+)$/;
-
-const row = (kind: PackageKind, name: string, version: string, where: string, description: string): string =>
-  `  ${kind === 'module' ? 'module   ' : 'metamodel'}  ${name.padEnd(18)} ${version.padEnd(11)} ${where}${description ? `  — ${description}` : ''}`;
 
 const matches = (search: string | undefined, ...fields: string[]): boolean =>
   !search || fields.some((f) => f.toLowerCase().includes(search.toLowerCase()));
@@ -27,13 +41,14 @@ const matches = (search: string | undefined, ...fields: string[]): boolean =>
 function commandsFor(kind: PackageKind): Command[] {
   const noun = kind;
   const plural = `${kind}s`;
-  const other = kind === 'module' ? 'metamodel' : 'module';
 
   const list: Command = {
     name: `${noun} list`,
-    summary: `The ${plural} of your workspace, or on your git host (--remote)`,
-    usage: `${noun} list [search] [--remote]`,
-    flags: ['--remote'],
+    where: 'both',
+    worksHere: true,
+    summary: `Your ${plural}: those of your workspace and of the git host, side by side`,
+    usage: `${noun} list [search] [--remote] [--local]`,
+    flags: ['--remote (only the git host)', '--local (only your workspace)'],
     run: async ({ args, session, data }) => {
       const { positional, flags } = parseFlags(args);
       const search = positional[0];
@@ -47,12 +62,46 @@ function commandsFor(kind: PackageKind): Command[] {
             ? `No ${plural}${search ? ` matching "${search}"` : ''} in the registry ${registry}. Add one with: registry add <location>`
             : `No ${plural}${search ? ` matching "${search}"` : ''} on ${hostLabel(settings.config.provider)} (a repository counts when it has the topic linea-${kind}).`;
         }
-        return [...found.map((p) => row(kind, p.name, p.unavailable ? 'unreachable' : p.latest ? `v${p.latest}` : 'unpublished', p.location, p.description)), '', `Get one to work on it: get <location>   ·   use it from an SPL: spl add <location>`].join('\n');
+        return [...table(found.map((p) => [p.name, p.unavailable ? 'unreachable' : p.latest ? `v${p.latest}` : 'unpublished'])), '', `${noun} show <name> for details  ·  ${noun} get <name> to change one`].join('\n');
       }
       const local = listLocalPackages(workdirOf(session)).filter((p) => p.kind === kind && matches(search, p.name, p.description));
-      data?.(local);
-      if (!local.length) return `No ${plural} in ${displayPath(workdirOf(session))}${search ? ` matching "${search}"` : ''}. Create one with: ${noun} new <name>   (${noun} list --remote shows the git host's)`;
-      return local.map((p) => row(kind, p.name, `v${p.version}`, displayPath(p.dir), p.description)).join('\n');
+      const rows = new Map<string, PackageRow>(local.map((p) => [p.name.toLowerCase(), { name: p.name, version: p.version, here: true }]));
+      let host = 'the git host';
+      let note = '';
+      let asked = false;
+      if (modeOf(session) === 'offline') note = `Offline: only the ${plural} of this machine. mode server shows the git host's too.`;
+      else {
+        let settings: ReturnType<typeof gitSettings> | undefined;
+        try {
+          settings = gitSettings();
+        } catch {
+          note = `Not signed in to ${shortServer(session.baseUrl)}: only the ${plural} of this machine. login shows the git host's too.`;
+        }
+        if (settings && settings.config.provider !== 'local') {
+          host = hostLabel(settings.config.provider);
+          asked = true;
+          try {
+            for (const p of await remotePackages({ settings, kind })) {
+              if (!matches(search, p.name, p.description, p.location)) continue;
+              const row = rows.get(p.name.toLowerCase()) ?? { name: p.name, here: false };
+              row.remote = p.unavailable ? 'unreachable' : (p.latest ?? 'unpublished');
+              rows.set(p.name.toLowerCase(), row);
+            }
+          } catch {
+            note = `${host} did not answer: only the ${plural} of this machine.`;
+          }
+        }
+      }
+      const all = [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
+      data?.(all);
+      if (!all.length) {
+        const places = `${displayPath(workdirOf(session))}${asked && !note ? ` or on ${host}` : ''}`;
+        return [`No ${plural} in ${places}${search ? ` matching "${search}"` : ''}. Create one with: ${noun} new <name>`, ...(note ? [note] : [])].join('\n');
+      }
+      const where = (r: PackageRow) => (r.here && r.remote ? `here + ${host}` : r.here ? 'here only' : `${host} only`);
+      const version = (r: PackageRow) => (r.version ? `v${r.version}` : r.remote && /^\d/.test(r.remote) ? `v${r.remote}` : (r.remote ?? ''));
+      const hints = [`${noun} show <name> for details`, ...(all.some((r) => r.remote && !r.here) ? [`${noun} get <name> brings one`] : [])];
+      return [...table(all.map((r) => [r.name, where(r), version(r)])), '', hints.join('  ·  '), ...(note ? [note] : [])].join('\n');
     },
   };
 
@@ -81,7 +130,7 @@ function commandsFor(kind: PackageKind): Command[] {
       const reqModules = kind === 'module' ? ((requires as { modules?: Record<string, string> })?.modules ?? {}) : {};
       const reqMetamodels = kind === 'module' ? ((requires as { metamodels?: Record<string, string> })?.metamodels ?? {}) : ((requires as Record<string, string>) ?? {});
       const origin = readOrigin(pkg.dir);
-      const users = splsUsing({ workdir: workdirOf(session), pkg });
+      const users = linesUsing(workdirOf(session), pkg);
       detail?.(localPackageDetail(workdirOf(session), pkg, tab));
       data?.({ ...pkg, requires, offers: manifest.offers, usedBy: users, origin });
       const list = (rec: Record<string, string>) => Object.entries(rec).map(([k, v]) => `${k} ${v}`).join(', ') || 'nothing';
@@ -90,7 +139,7 @@ function commandsFor(kind: PackageKind): Command[] {
         `  folder:   ${displayPath(pkg.dir)}`,
         ...(origin ? [`  from:     ${origin.webUrl}`] : ['  from:     your workspace only (not published: publish it with: ' + `${noun} publish --to <group or owner>)`]),
         ...(kind === 'module' ? [`  needs:    modules: ${list(reqModules)}`, `            metamodels: ${list(reqMetamodels)}`, `  offers:   ${Object.keys(manifest.offers ?? {}).join(', ') || 'nothing'}`] : [`  needs:    ${list(reqMetamodels)}`]),
-        `  used by:  ${users.length ? users.join(', ') : kind === 'module' ? 'no SPL of this workspace' : 'modules (a metamodel is only used through them)'}`,
+        `  used by:  ${users.length ? users.join(', ') : noLineUses(kind)}`,
       ].join('\n');
     },
   };
@@ -136,7 +185,7 @@ function commandsFor(kind: PackageKind): Command[] {
         } else manifest.requires = Object.fromEntries(needs.map((n) => [n.location, '*']));
         fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
       }
-      return `✓ Created ${kind} ${pkg.name} (v${pkg.version}) at ${displayPath(pkg.dir)}${needs.length ? `, needing ${needs.map((n) => n.word).join(', ')}` : ''}.\n  Edit it (open ${pkg.name}), check it (check ${pkg.name}), see what it needs (${noun} graph ${pkg.name}), ${kind === 'module' ? 'use it from an SPL (spl add ' + pkg.name + '), ' : ''}publish it (${noun} publish ${pkg.name} --to <group or owner>).`;
+      return `✓ Created ${kind} ${pkg.name} (v${pkg.version}) at ${displayPath(pkg.dir)}${needs.length ? `, needing ${needs.map((n) => n.word).join(', ')}` : ''}.\n  Edit it (open ${pkg.name}), check it (check ${pkg.name}), see what it needs (${noun} graph ${pkg.name}), ${kind === 'module' ? 'use it from a line (line add ' + pkg.name + '), ' : ''}publish it (${noun} publish ${pkg.name} --to <group or owner>).`;
     },
   };
 
@@ -152,8 +201,8 @@ function commandsFor(kind: PackageKind): Command[] {
       const workdir = workdirOf(session);
       const pkg = listLocalPackages(workdir).find((p) => p.kind === kind && p.name === name);
       if (!pkg) throw new Error(`No ${noun} "${name}" in ${displayPath(workdir)}. See: ${noun} list`);
-      const users = splsUsing({ workdir, pkg });
-      if (users.length) return `✗ ${name} is used by ${users.join(', ')}: take it out of them first (spl remove ${name}).`;
+      const users = linesUsing(workdir, pkg);
+      if (users.length) return `✗ ${name} is used by ${users.join(', ')}: take it out of them first (line remove ${name}).`;
       if (!flags['yes']) return `✗ This deletes ${displayPath(pkg.dir)} from this machine and cannot be undone. Run it again with --yes: ${noun} delete ${name} --yes`;
       fs.rmSync(pkg.dir, { recursive: true, force: true });
       return `✓ Deleted ${kind} ${name} from this machine (the git host keeps its copy, if it was published).`;
@@ -163,13 +212,24 @@ function commandsFor(kind: PackageKind): Command[] {
   const clone: Command = {
     name: `${noun} clone`,
     hidden: true,
-    summary: `Get a ${noun} of the git host into your workspace, to change it (get does it too: get gitlab:group/project)`,
-    usage: `${noun} clone <gitlab:group/project|github:owner/repo> [--dir folder]`,
+    summary: `Get a ${noun} of the git host into your workspace, to change it: by name (looked for on the git host) or by location (what module get and metamodel get run)`,
+    usage: `${noun} clone <name|gitlab:group/project|github:owner/repo> [--dir folder]`,
     flags: ['--dir folder'],
-    run: async ({ args, session, setStatus }) => {
+    run: async (ctx) => {
+      const { args, session, setStatus } = ctx;
       const { positional, flags } = parseFlags(args, { value: { dir: undefined } });
-      const m = LOCATION.exec(positional[0] ?? '');
-      if (!m) return `Usage: ${noun} clone <gitlab:group/project|github:owner/repo> [--dir folder]   (${noun} list --remote shows them)`;
+      const given = positional[0];
+      if (!given) return `Usage: ${noun} clone <name|gitlab:group/project|github:owner/repo> [--dir folder]   (${noun} list --remote shows them)`;
+      let location = given;
+      if (!LOCATION.test(given)) {
+        // a name: the one of the git host (one of the workspace is here already: there is nothing to clone)
+        const here = listLocalPackages(workdirOf(session)).find((p) => p.kind === kind && p.name.toLowerCase() === given.toLowerCase());
+        if (here && !readOrigin(here.dir)) return `· ${here.name} is already in your workspace (${displayPath(here.dir)}): it was made here, so there is nothing to update it from`;
+        if (here) return commandNamed('get').run({ ...ctx, args: [], session: { ...session, cwd: here.dir } });
+        setStatus(`looking for ${given} on the git host…`);
+        location = (await resolvePackage(session, kind, given, { hostOnly: true, unpublished: true })).location;
+      }
+      const m = LOCATION.exec(location)!;
       const settings = gitSettings();
       setStatus(`cloning ${m[2]}…`);
       const got = await clonePackage({
@@ -182,7 +242,7 @@ function commandsFor(kind: PackageKind): Command[] {
         helper: helperCommand(),
         onProgress: (said) => setStatus(`cloning ${m[2]}: ${said}`),
       });
-      if (got.status === 'present') return `· ${got.name} is already here (${displayPath(got.dir)}): pull updates it`;
+      if (got.status === 'present') return commandNamed('get').run({ ...ctx, args: [], session: { ...session, cwd: got.dir } });
       return `✓ ${kind} ${got.name} → ${displayPath(got.dir)}${got.publishRoot ? `\n  ${noun} publish puts it back under ${got.publishRoot}` : ''}\n  Edit it, then: check ${got.name}  ·  ${noun} publish ${got.name} --bump patch`;
     },
   };
@@ -251,7 +311,7 @@ function commandsFor(kind: PackageKind): Command[] {
       const version = bump && dryRun ? `${pkg.version} → ${next}` : p.version;
       if (p.status === 'dry-run') return `… would publish ${kind} ${name} v${version} → ${p.path}\nDry run: nothing was written.`;
       if (p.status === 'already-published') return `· ${kind} ${name} v${p.version} is already published: raise the version (--bump patch) to publish a new one.`;
-      return `✓ Published ${kind} ${name} v${p.version} → ${p.path}\n  Use it: spl add ${settings.config.provider}:${p.path}`;
+      return `✓ Published ${kind} ${name} v${p.version} → ${p.path}\n  Use it: line add ${settings.config.provider}:${p.path}`;
     },
   };
 
@@ -268,22 +328,31 @@ function describeRemote(p: PackageSummary): string {
   ].join('\n');
 }
 
-// ---------------------------------------------------------------- spl update, product features
+// ---------------------------------------------------------------- line update, product features
 
 const splUpdate: Command = {
-  name: 'spl update',
-  summary: 'Take the newest versions the SPL allows and pin them',
-  description: 'Take the newest versions the SPL’s ranges allow for its modules, and pin them ',
-  usage: 'spl update [module]',
+  name: 'line update',
+  summary: 'Take the newest versions the line allows and pin them',
+  description: 'Take the newest versions the line’s ranges allow for its modules, and pin them. On a line that is on LINEA too, signed in, it changes it there as well',
+  usage: 'line update [module]',
   run: async ({ args, session, data }) => {
     const lineDir = requireLine(session);
-    if (!isModularLine(lineDir)) throw new Error('This SPL is not made of modules: there is nothing to update.');
+    if (!hasPackages(lineDir)) throw plainLine(lineDir, ' to update');
     const only = args.find((a) => !a.startsWith('-'));
-    const { changes, resolved } = await updateLocalLineLock(workdirOf(session), lineDir, only);
-    data?.(changes);
-    if (!changes.length) return `✓ Already on the newest versions (${resolved.modules.length} module(s), ${resolved.metamodels.length} metamodel(s)).`;
-    const word = (c: { from?: string; to?: string }) => (c.from && c.to ? `${c.from} → ${c.to}` : c.to ? `new ${c.to}` : `dropped (was ${c.from})`);
-    return [`✓ ${changes.length} change(s) pinned in linea.lock.json:`, ...changes.map((c) => `  ${c.location.replace(/^file:/, '')}  ${word(c)}`), '', 'Check them with: check   ·   send them with: push'].join('\n');
+    const named = only ? Object.keys(readLock(lineDir)).find((location) => location === only || location.endsWith(`/${only}`) || location.endsWith(`:${only}`)) : undefined;
+    return changeLine(
+      session,
+      lineDir,
+      lineKind(lineDir) === 'project' ? 'project' : 'modular',
+      async () => {
+        const { changes, resolved } = await updateLocalLineLock(workdirOf(session), lineDir, only);
+        data?.(changes);
+        if (!changes.length) return `✓ Already on the newest versions (${resolved.modules.length} module(s), ${resolved.metamodels.length} metamodel(s)).`;
+        const word = (c: { from?: string; to?: string }) => (c.from && c.to ? `${c.from} → ${c.to}` : c.to ? `new ${c.to}` : `dropped (was ${c.from})`);
+        return [`✓ ${changes.length} change(s) pinned in linea.lock.json:`, ...changes.map((c) => `  ${c.location.replace(/^file:/, '')}  ${word(c)}`), '', 'Check them with: check'].join('\n');
+      },
+      { update: named ?? true },
+    );
   },
 };
 
@@ -301,19 +370,21 @@ const productFeatures: Command = {
     const add = (flagString(flags, 'add') ?? '').split(',').filter(Boolean);
     const remove = (flagString(flags, 'remove') ?? '').split(',').filter(Boolean);
     if (!add.length && !remove.length) {
-      const current = ((readLocalProductSpec(path.join(lineDir, name)) as { features?: string[] }).features ?? []).slice();
+      const current = selectedFeatures(path.join(lineDir, name), readLocalProductSpec(path.join(lineDir, name)));
       data?.(current);
       return [`${name} selects ${current.length} feature(s):`, ...current.map((f) => `  ${f}`), '', 'See what exists with: fm show   ·   change with: product features ' + name + ' --add A,B --remove C'].join('\n');
     }
-    // what is added has to be in the SPL's feature model
+    // what is added has to be in the line's feature model (as the file is now, not as the last check left it)
+    await refreshComposedModel(workdirOf(session), lineDir);
     const unknown = unknownFeatures(lineDir, add);
     if (unknown.length) throw new Error(`The feature model of ${path.basename(lineDir)} has no ${unknown.join(', ')}. See what exists with: fm show`);
     const { features: next, changed, spec: saved } = changeProductFeatures({ lineDir, name, add, remove });
     // the selection model follows the spec
     writeProductSelection(lineDir, path.join(lineDir, name), add);
     removeFromProductSelection(lineDir, path.join(lineDir, name), remove);
-    data?.(next);
-    return changed ? `✓ ${name} (v${saved.basicData?.version}) now selects: ${next.join(', ') || 'nothing'}.` : `· ${name} already selects that: nothing changed.`;
+    const selected = selectedFeatures(path.join(lineDir, name), { features: next });
+    data?.(selected);
+    return changed ? `✓ ${name} (v${saved.basicData?.version}) now selects: ${selected.join(', ') || 'nothing'}.` : `· ${name} already selects that: nothing changed.`;
   },
 };
 

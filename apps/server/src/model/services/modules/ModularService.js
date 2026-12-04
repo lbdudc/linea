@@ -358,7 +358,7 @@ export default class ModularService {
    * Sets the modules a line uses directly: resolves them, checks that they fit together, and commits `spl.json` and the lockfile.
    * A set of modules with errors is refused (`ModuleCheckError`, 422, with every diagnostic).
    */
-  saveLineModules = async ({ id, userId, modules, metamodels, base, bump = 'minor' }) => {
+  saveLineModules = async ({ id, userId, modules, metamodels, base, bump = 'minor', update }) => {
     const { line, token, context } = await this.#lineAndContext({ userId, lineId: id, accessLevel: ACCESS.MAINTAINER, fresh: true });
     if (!context) throw new LineNotModularError();
     // `base`: the modules and metamodels the person read. When they are no longer the line's, someone changed them meanwhile, and this
@@ -371,7 +371,8 @@ export default class ModularService {
     if (metamodels !== undefined && context.spl.kind === 'plain') throw new LineNotModularError('A plain line has no metamodels to change.');
     const spl = parseSplManifest({ content: JSON.stringify({ ...context.spl, ...(modules === undefined ? {} : { modules }), ...(metamodels === undefined ? {} : { metamodels }) }) });
     const source = context.source ?? createPackageSource({ token, tokens: await this.#tokens(userId), userId });
-    const resolved = await resolveSpl({ spl, source, lock: context.lock });
+    const lock = update === true ? undefined : typeof update === 'string' && context.lock ? { ...context.lock, packages: Object.fromEntries(Object.entries(context.lock.packages).filter(([location]) => location !== update)) } : context.lock;
+    const resolved = await resolveSpl({ spl, source, lock });
     const report = await checkSpl({ resolved, spl: context.files ?? repositoryFiles({ token, id: line.repoId, ref: 'main', host: hostOf(line) }), createEngine });
     if (!report.ok) throw new ModuleCheckError(`The modules of "${line.name}" do not fit together`, report.diagnostics);
 

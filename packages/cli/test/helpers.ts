@@ -9,7 +9,7 @@ import type { CommandContext, Session } from '../src/commands/types.js';
 
 /**
  * What the tests that drive commands directly share: temporary folders, a session whose `cwd` is where the command acts (there is no
- * active SPL any more: the folder you are in is it), and a guard that makes any network call fail the test.
+ * active line any more: the folder you are in is it), and a guard that makes any network call fail the test.
  */
 
 /** Temporary folders, removed after each test. Call once at the top of a test file. */
@@ -26,9 +26,13 @@ export function useTmpDirs(prefix: string, { seed = false }: { seed?: boolean } 
   };
 }
 
-// every SPL is made of the feature metamodel (and what it needs), which a workspace has to hold: the tests' one gets copies of the real ones
-// the metamodels repository (linea-metamodels next to this checkout, or LINEA_METAMODELS_DIR)
-const METAMODELS = path.join(process.env['LINEA_METAMODELS_DIR'] ?? path.resolve(import.meta.dir, '../../../../linea-metamodels'), 'metamodels');
+// every line is made of the feature metamodel (and what it needs), which a workspace has to hold: the tests' one gets copies of the real ones
+const METAMODELS = path.join(
+  process.env['LINEA_METAMODELS_DIR'] ??
+    [path.resolve(import.meta.dir, '../../../../linea-metamodels'), path.resolve(import.meta.dir, '../../..')].find((dir) => fs.existsSync(path.join(dir, 'metamodels'))) ??
+    path.resolve(import.meta.dir, '../../../../linea-metamodels'),
+  'metamodels',
+);
 export const withFeatureMetamodel = (workdir: string): void => {
   if (!fs.existsSync(workdir)) return;
   for (const name of ['common', 'featuremodel']) {
@@ -61,9 +65,9 @@ export function makeCtx(session: Session, args: string[] = []): CommandContext {
 /** Runs a command by name, as the window and the shell do. */
 export const run = async (session: Session, name: string, ...args: string[]): Promise<string> => String(await getCommand(name)!.run(makeCtx(session, args)));
 
-/** A classic SPL made here: the session is in it afterwards. Returns its folder. */
+/** A classic line made here: the session is in it afterwards. Returns its folder. */
 export async function newPlainLine(session: Session, name: string): Promise<string> {
-  await run(session, 'spl new', name, '--kind', 'plain', '--local');
+  await run(session, 'line new', name, '--kind', 'plain', '--local');
   return session.cwd!;
 }
 
@@ -88,7 +92,7 @@ const GROUPS = new Set(['mandatory', 'optional', 'or', 'alternative']);
 
 /**
  * A feature model written as the tests always have (tab-indented UVL: the root, then `mandatory` / `optional` / `or` / `alternative` and
- * the features under them) as the model of the feature metamodel an SPL keeps now (`models/featuremodel.featuremodel`).
+ * the features under them) as the model of the feature metamodel a line keeps now (`models/featuremodel.featuremodel`).
  */
 export function uvlToFeatureModel(uvl: string): string {
   const rows = uvl.split('\n').filter((line) => line.trim() !== '' && line.trim() !== 'features').map((line) => ({ depth: line.length - line.trimStart().length, text: line.trim() }));
@@ -108,18 +112,18 @@ export function uvlToFeatureModel(uvl: string): string {
   return `featuremodel ${root} feature ${root}${body.text ? ` {\n${body.text}\n}` : ''}\n`;
 }
 
-/** Sets the feature model of an SPL folder from tab-indented UVL, and composes it (what checking the SPL does): products choose from the composed one. */
+/** Sets the feature model of a line folder from tab-indented UVL, and composes it (what checking the line does): products choose from the composed one. */
 export async function setLineModel(lineDir: string, uvl: string): Promise<void> {
   writeLineModel(lineDir, uvl);
   await checkLocalLine(path.dirname(lineDir), lineDir);
 }
 
-/** Sets the feature model of an SPL folder from tab-indented UVL (not composed yet). */
+/** Sets the feature model of a line folder from tab-indented UVL (not composed yet). */
 export function writeLineModel(lineDir: string, uvl: string): void {
   fs.writeFileSync(path.join(lineDir, 'models', 'featuremodel.featuremodel'), uvlToFeatureModel(uvl));
 }
 
-/** `initWorkspace`, with the feature metamodel every SPL needs in it. */
+/** `initWorkspace`, with the feature metamodel every line needs in it. */
 export function seededWorkspace(dir: string): string {
   const made = initWorkspace(dir);
   withFeatureMetamodel(made);

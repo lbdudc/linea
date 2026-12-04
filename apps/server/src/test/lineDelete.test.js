@@ -344,3 +344,28 @@ test('the inactive lists say what can be restored', async () => {
     { repoId: 72, parentNamespaceId: 80, canRestore: false, lineFirst: false },
   ]);
 });
+
+test('a line of yours whose repository is no longer on the git host is kept as deleted, and its name is free', async () => {
+  const user = await seedUser();
+  const line = await seedLine({ ownerId: user._id });
+  vi.spyOn(GitLabProvider.prototype, 'getRepository').mockRejectedValue(Object.assign(new Error('404 Project Not Found'), { status: 404 }));
+
+  await lineService.deleteLine({ id: line._id, userId: user._id });
+
+  expect(deleteNamespace).not.toHaveBeenCalled();
+  const kept = await Line.findById(line._id);
+  expect(kept).toMatchObject({ name: `Gis~deleted-${line._id}`, deletedName: 'Gis', archived: true });
+  expect(kept.deletedAt).toBeInstanceOf(Date);
+});
+
+test('a line whose repository the git host still has, or that is not yours, is deleted as always', async () => {
+  const user = await seedUser();
+  const line = await seedLine();
+  const getRepository = vi.spyOn(GitLabProvider.prototype, 'getRepository').mockRejectedValue(Object.assign(new Error('404'), { status: 404 }));
+
+  await lineService.deleteLine({ id: line._id, userId: user._id });
+
+  expect(getRepository).not.toHaveBeenCalled();
+  expect(deleteNamespace).toHaveBeenCalled();
+  expect(await Line.findById(line._id)).toBeNull();
+});

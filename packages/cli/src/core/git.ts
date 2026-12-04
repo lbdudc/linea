@@ -1,4 +1,7 @@
-import { createRoutingSource, type PackageCatalog, type PackageSource } from '@lbdudc/linea-core';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createFsPackageSource, createRoutingSource, type PackageCatalog, type PackageFiles, type PackageSource } from '@lbdudc/linea-core';
 import {
   createGitCatalog,
   createGitProvider,
@@ -11,7 +14,8 @@ import {
   type PackageKind,
   type PackageSummary,
 } from '@lbdudc/linea-git';
-import { storedGit, type StoredGit } from './credentials.js';
+import { splalm } from './client.js';
+import { saveState, storedGit, type StoredGit } from './credentials.js';
 import { localPackageSource } from './localSource.js';
 
 /**
@@ -69,6 +73,9 @@ export function gitSettings(env: Env = process.env, stored: StoredGit | undefine
   // (on the local host the name is the account's: git asks for it with the token as the password)
   if (!token && stored?.token) return { config: gitConfigOf(stored, env), token: stored.token, source: stored.source, ...((stored.source === 'token' || stored.provider === 'local') && stored.username ? { username: stored.username } : {}) };
   const host = hostLabel(config.provider);
+  if (!token && !env['GIT_PROVIDER'] && !env['GITLAB_HOSTNAME']) {
+    throw new Error('Not signed in to the git host: login (LINEA gives your git access), or export GITLAB_HOSTNAME=https://… and GITLAB_TOKEN=… (GITHUB_TOKEN for GitHub).');
+  }
   if (config.provider === 'gitlab' && !config.gitlab?.url) {
     throw new Error('GitLab is the git host but its address is not set: export GITLAB_HOSTNAME=https://… (or GIT_PROVIDER=github).');
   }
@@ -106,21 +113,211 @@ export async function remotePackages({ settings, kind }: { settings: GitSettings
 }
 
 /**
- * Where a local SPL reads its packages from: the folders of the workspace (`file:modules/x`) and, when a git host is set up, the
+ * Where a local line reads its packages from: the folders of the workspace (`file:modules/x`) and, when a git host is set up, the
  * host's repositories (`gitlab:group/project`, `github:owner/repo`). Without a host only the workspace is read.
  */
-export function packageSourceOf(fsSource: PackageSource, env: Env = process.env, stored?: StoredGit): PackageSource {
+export function packageSourceOf(fsSource: PackageSource, workdir: string | undefined, env: Env = process.env, stored?: StoredGit): PackageSource {
   let settings: GitSettings;
   try {
     settings = gitSettings(env, stored ?? storedGit());
-  } catch {
-    return fsSource;
+  } catch (e) {
+    const host = withLocalCopies(workdir, undefined, (e as Error).message);
+    return createRoutingSource({ sources: { file: fsSource, gitlab: host, github: host } });
   }
   if (settings.config.provider === 'local') {
     const url = (stored ?? storedGit())?.host.url ?? env['LINEA_GIT_URL'];
     if (!url) return fsSource;
     return createRoutingSource({ sources: { file: fsSource, local: localPackageSource({ url, token: settings.token, username: settings.username }) } });
   }
-  const remote = createPackageSource(settings.config, { token: settings.token, userId: 'cli' });
-  return createRoutingSource({ sources: { file: fsSource, gitlab: remote, github: remote } });
+  const remote = renewing((token) => createPackageSource(settings.config, { token, userId: 'cli' }), settings, stored ?? storedGit());
+  const host = withLocalCopies(workdir, remote);
+  return createRoutingSource({ sources: { file: fsSource, gitlab: host, github: host } });
+}
+
+/** A folder of the workspace that is a copy of a package of the host (`module get`, `metamodel get` put it there). */
+export interface LocalCopy {
+  /** its `file:` location */
+  location: string;
+  dir: string;
+  /** the version of its files as they are now */
+  version: string;
+  /** the versions the host published, oldest first, as the copy has their tags `vX.Y.Z`: the copy gives these, not its files as they are now */
+  published: string[];
+}
+
+const gitIn = (dir: string, args: string[]): Promise<Buffer | undefined> =>
+  new Promise((resolve) => execFile('git', args, { cwd: dir, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 }, (err, out) => resolve(err ? undefined : out)));
+
+export async function localCopyOf(workdir: string, location: string): Promise<LocalCopy | undefined> {
+  const m = LOCATION_RE.exec(location);
+  if (!m) return undefined;
+  const repoPath = m[2]!.replace(/\.git$|\/+$/g, '').toLowerCase();
+  const name = repoPath.split('/').pop()!;
+  const folders = createFsPackageSource({ root: workdir });
+  for (const kind of ['modules', 'metamodels']) {
+    const at = `file:${kind}/${name}`;
+    const dir = path.join(workdir, kind, name);
+    try {
+      const origin = JSON.parse(fs.readFileSync(path.join(dir, '.linea', 'origin.json'), 'utf8')) as { provider?: string; webUrl?: string };
+      const there = origin.webUrl ? new URL(origin.webUrl).pathname.replace(/^\/+|\.git$|\/+$/g, '').toLowerCase() : undefined;
+      if (origin.provider !== m[1] || there !== repoPath) continue;
+      const [version] = await folders.listVersions({ location: at });
+      if (!version) continue;
+      const tags = (await gitIn(dir, ['tag', '--list', 'v*']))?.toString() ?? '';
+      const published = tags.split(/\r?\n/).map((t) => /^v(\d+\.\d+\.\d+)$/.exec(t.trim())?.[1]).filter((v): v is string => Boolean(v));
+      published.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+      return { location: at, dir, version, published };
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
+/** A published version of a copy, as its tag has it (the commit the host has): not the files of the folder as they are now. */
+function taggedFiles(dir: string, version: string): PackageFiles {
+  const tag = `v${version}`;
+  return {
+    read: async ({ path: file }) => gitIn(dir, ['show', `${tag}:${file}`]).then((out) => out && new Uint8Array(out)),
+    list: async ({ dir: sub }) => {
+      const out = (await gitIn(dir, ['ls-tree', '-r', '--name-only', tag, ...(sub ? ['--', sub] : [])]))?.toString() ?? '';
+      return out.split(/\r?\n/).filter(Boolean);
+    },
+  };
+}
+
+const LOCATION_RE = /^(gitlab|github):(.+)$/;
+
+/**
+ * The packages of the host, and when the host cannot answer (no sign-in, a revoked token, no network) the copy of the workspace: a line
+ * whose modules and metamodels are here works without the host, with the versions the host published.
+ */
+export function withLocalCopies(workdir: string | undefined, remote: PackageSource | undefined, noAccess?: string): PackageSource {
+  const fallback = async <T>(location: string, fromHost: (() => Promise<T>) | undefined, fromCopy: (copy: LocalCopy) => Promise<T>): Promise<T> => {
+    let failure: unknown;
+    if (fromHost) {
+      try {
+        return await fromHost();
+      } catch (e) {
+        failure = e;
+      }
+    }
+    const copy = workdir ? await localCopyOf(workdir, location) : undefined;
+    if (copy?.published.length) return fromCopy(copy);
+    if (copy) throw new Error(`${location} could not be read from the git host, and your copy of it (${copy.location.slice('file:'.length)}) has none of its published versions (no tag vX.Y.Z): sign in to use what the host has.`);
+    if (failure) throw failure;
+    const get = /\/metamodels\//.test(location) ? `metamodel get ${location}` : /\/modules\//.test(location) ? `module get ${location}` : `module get ${location} or metamodel get ${location}`;
+    throw new Error(`${location} is on the git host, linea has no access to it, and your workspace has no copy of it (signed in, ${get} brings one). ${noAccess ?? ''}`.trim());
+  };
+  const published = (copy: LocalCopy, version: string): string => {
+    if (copy.published.includes(version)) return version;
+    throw new Error(`${copy.location.slice('file:'.length)} has no v${version}: it is not published (sign in to use what the host has).`);
+  };
+  const fromCopy = (location: string, version: string) => fallback(location, undefined, async (copy) => taggedFiles(copy.dir, published(copy, version)));
+  const open = async (location: string, version: string): Promise<PackageFiles> => {
+    const files = await fallback(location, remote && (() => remote.open({ location, version })), async (copy) => taggedFiles(copy.dir, published(copy, version)));
+    if (!remote) return files;
+    let copy: Promise<PackageFiles> | undefined;
+    const orCopy = <T>(fromHost: Promise<T>, read: (files: PackageFiles) => Promise<T>): Promise<T> =>
+      fromHost.catch(async (e) => read(await (copy ??= fromCopy(location, version)).catch(() => Promise.reject(e))));
+    return {
+      read: (args) => orCopy(files.read(args), (c) => c.read(args)),
+      list: (args) => orCopy(files.list(args), (c) => c.list(args)),
+      ...(files.prefetch ? { prefetch: (paths: string[]) => files.prefetch!(paths) } : {}),
+    };
+  };
+  return {
+    listVersions: ({ location }) => fallback(location, remote && (() => remote.listVersions({ location })), async (copy) => copy.published),
+    open: ({ location, version }) => open(location, version),
+    revision: ({ location, version }) =>
+      fallback(location, remote?.revision && (() => remote.revision!({ location, version })), async (copy) =>
+        (await gitIn(copy.dir, ['rev-list', '-n', '1', `v${published(copy, version)}`]))?.toString().trim() || undefined,
+      ).catch(() => undefined),
+  };
+}
+
+/** What the host says when the token is no longer good: LINEA's server renews its OAuth token, and the copy kept here is revoked with it. */
+const isRevoked = (e: unknown): boolean => /invalid_token|revoked|401|unauthori[sz]ed/i.test(String((e as Error)?.message ?? e));
+
+/**
+ * A package source that, when the host refuses the token LINEA's server gave, asks the server for the current one once, keeps it, and
+ * tries again. The files of a package are read after it is opened, so a refusal there is the same: the package is opened again with the
+ * new token and the read is tried again. A token the user gave (`login --token`) or one from the environment is theirs to change: it is
+ * not replaced.
+ */
+export function renewing(
+  make: (token: string) => PackageSource,
+  settings: GitSettings,
+  stored: StoredGit | undefined,
+  renew: (stored: StoredGit) => Promise<string | undefined> = renewServerToken,
+): PackageSource {
+  let source = make(settings.token);
+  // asked at most once per command, and shared by every call that meets the refusal at the same time
+  let renewal: Promise<boolean> | undefined;
+  let unreachable = false;
+  const renewOnce = (): Promise<boolean> =>
+    (renewal ??= (async () => {
+      const fresh = stored
+        ? await renew(stored).catch(() => {
+            unreachable = true;
+            return undefined;
+          })
+        : undefined;
+      if (fresh) source = make(fresh);
+      return Boolean(fresh);
+    })());
+  const notRenewed = (e: unknown): Error =>
+    new Error(
+      `The git host refused the access LINEA gave you (it expires: ${(e as Error)?.message ?? e}), and ${unreachable ? "LINEA's server could not be reached to renew it: is it running?" : 'LINEA did not renew it: login again'} (or login --token <token>).`,
+    );
+  const canRenew = (e: unknown) => settings.source === 'server' && Boolean(stored) && isRevoked(e);
+
+  const attempt = async <T>(call: (s: PackageSource) => Promise<T>): Promise<T> => {
+    const used = source;
+    try {
+      return await call(used);
+    } catch (e) {
+      if (!canRenew(e)) throw e;
+      // another call may have renewed it already: then this one only has to use the new source
+      if (used === source && !(await renewOnce())) throw notRenewed(e);
+      if (used === source) throw e;
+      return call(source);
+    }
+  };
+
+  const openFiles = async (args: { location: string; version: string }): Promise<PackageFiles> => {
+    let opened = await attempt((s) => s.open(args));
+    let openedWith = source;
+    const again = async <T>(call: (f: PackageFiles) => Promise<T>): Promise<T> => {
+      try {
+        return await call(opened);
+      } catch (e) {
+        if (!canRenew(e)) throw e;
+        if (openedWith === source && !(await renewOnce())) throw notRenewed(e);
+        if (openedWith === source) throw e;
+        opened = await source.open(args);
+        openedWith = source;
+        return call(opened);
+      }
+    };
+    return {
+      read: (a) => again((f) => f.read(a)),
+      list: (a) => again((f) => f.list(a)),
+      prefetch: (paths) => opened.prefetch?.(paths),
+    };
+  };
+
+  return {
+    listVersions: (args) => attempt((s) => s.listVersions(args)),
+    open: openFiles,
+    revision: (args) => attempt(async (s) => s.revision?.(args)),
+  };
+}
+
+/** The git token LINEA's server has now for this person (`/api/users/git-credentials`), kept for the next commands too. */
+async function renewServerToken(stored: StoredGit): Promise<string | undefined> {
+  const creds = (await splalm.get('/api/users/git-credentials')) as Omit<StoredGit, 'server' | 'source'> | null;
+  if (!creds?.token) return undefined;
+  saveState({ git: { ...creds, server: stored.server, source: 'server' } });
+  return creds.token;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GitLabAuthError, GitLabError } from 'gitlab-commando';
 import { onError } from '../rest/common/onError.js';
-import { PermissionError } from '../model/errors/errors.js';
+import { AlreadyExistentLineError, PermissionError } from '../model/errors/errors.js';
 import { ProductSpecUnavailableError } from '../model/services/ProductSpecService.js';
 import FeatureSelectionError from 'spl-js-engine/src/feature-model/feature-selection-error.js';
 import {
@@ -26,6 +26,13 @@ const fakeRes = () => {
 };
 
 describe('onError: contrato HTTP', () => {
+  it('una línea que ya existe da 409 con su nombre y su enlace', () => {
+    const res = fakeRes();
+    onError(new AlreadyExistentLineError({ name: 'modular', webUrl: 'http://git/modular' }), {}, res, () => {});
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toEqual({ error: 'error_messages.already_existent_line', name: 'modular', webUrl: 'http://git/modular' });
+  });
+
   it('convierte GitLabAuthError en 401 con code GIT_HOST_AUTH', () => {
     const res = fakeRes();
     onError(new GitLabAuthError('token caducado'), {}, res, vi.fn());

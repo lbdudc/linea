@@ -83,9 +83,9 @@ describe('module and metamodel', () => {
 
   it('creates, lists and shows them, and says who uses a module', async () => {
     await author();
-    expect((await sh('module', 'list')).out).toMatch(/module\s+draw\s+v0\.1\.0/);
+    expect((await sh('module', 'list')).out).toMatch(/^ {2}draw\s+here only\s+v0\.1\.0$/m);
     expect((await sh('module', 'list')).out).not.toMatch(/shapes/);
-    expect((await sh('metamodel', 'list')).out).toMatch(/metamodel\s+shapes/);
+    expect((await sh('metamodel', 'list')).out).toMatch(/^ {2}shapes\s+here only\s+v/m);
     expect((await sh('module', 'list', 'zzz')).out).toMatch(/No modules .* matching "zzz"/);
 
     const line = createLocalModularLine({ workdir: ws, name: 'gis' });
@@ -132,7 +132,17 @@ describe('module and metamodel', () => {
     expect(JSON.parse(fs.readFileSync(path.join(ws, 'modules', 'draw', '.linea', 'module.json'), 'utf8')).version).toBe('0.1.1');
 
     const remote = await sh('module', 'list', '--remote');
-    expect(remote.out).toMatch(/module\s+draw\s+v0\.1\.1\s+gitlab:registry\/modules\/draw/);
+    expect(remote.out).toMatch(/^ {2}draw\s+v0\.1\.1$/m);
+
+    process.env['LINEA_MODE'] = 'server';
+    const both = await sh('module', 'list');
+    expect(both.code).toBe(0);
+    expect(both.out).toMatch(/^ {2}draw\s+here \+ GitLab\s+v0\.1\.1$/m);
+    fs.rmSync(path.join(ws, 'metamodels', 'shapes'), { recursive: true, force: true });
+    const hostOnly = await sh('metamodel', 'list');
+    expect(hostOnly.out).toMatch(/^ {2}shapes\s+GitLab only\s+v0\.1\.0$/m);
+    expect(hostOnly.out).toMatch(/metamodel get <name> brings one/);
+    delete process.env['LINEA_MODE'];
     expect((await sh('module', 'show', 'gitlab:registry/modules/draw')).out).toMatch(/versions: v0\.1\.1, v0\.1\.0/);
   });
 
@@ -155,9 +165,9 @@ describe('module and metamodel', () => {
     expect(added.out).toMatch(/✓ Registered module draw \(gitlab:registry\/modules\/draw\) in gitlab:registry\/index/);
     expect((await sh('registry', 'add', 'gitlab:registry/metamodels/shapes')).out).toMatch(/✓ Registered metamodel shapes/);
 
-    expect((await sh('registry', 'list')).out).toMatch(/metamodel\s+shapes[\s\S]*module\s+draw/);
+    expect((await sh('registry', 'list')).out).toMatch(/^ {2}shapes\s+metamodel$[\s\S]*^ {2}draw\s+module$/m);
     expect((await sh('registry', 'list', '--kind', 'module')).out).not.toMatch(/shapes/);
-    expect((await sh('module', 'list', '--remote')).out).toMatch(/module\s+draw\s+v0\.1\.0\s+gitlab:registry\/modules\/draw/);
+    expect((await sh('module', 'list', '--remote')).out).toMatch(/^ {2}draw\s+v0\.1\.0$/m);
     expect((await sh('metamodel', 'list', '--remote')).out).not.toMatch(/draw/);
 
     expect((await sh('registry', 'add', 'gitlab:registry/modules/nothing')).code).toBe(1);
@@ -212,18 +222,35 @@ describe('module and metamodel', () => {
       expect(r.out).toMatch(/publish puts it back under registry/);
       expect(fs.existsSync(path.join(ws, 'modules', 'auth', '.git'))).toBe(true);
       expect(readOrigin(path.join(ws, 'modules', 'auth'))).toMatchObject({ kind: 'module', publishRoot: 'registry', projectId: 5 });
-      expect((await sh('module', 'list')).out).toMatch(/module\s+auth\s+v1\.0\.0/);
-      expect((await sh('get', 'gitlab:registry/modules/auth')).out).toMatch(/already here/);
+      expect((await sh('module', 'list')).out).toMatch(/^ {2}auth\s+here only\s+v1\.0\.0$/m);
+      expect((await sh('get', 'gitlab:registry/modules/auth')).out).toMatch(/· auth: already up to date/);
 
       // the old names say where they went
-      expect((await sh('module', 'clone', 'gitlab:registry/modules/auth')).err).toMatch(/is now: get/);
+      expect((await sh('module', 'clone', 'gitlab:registry/modules/auth')).err).toMatch(/is now: module get/);
+
+      // get updates the copy: by its name, inside it, and at the workspace with everything else
+      const moveOn = (file: string) => {
+        fs.writeFileSync(path.join(seed, file), file);
+        run(seed, 'add', '-A');
+        run(seed, 'commit', '--quiet', '-m', file);
+        run(seed, 'push', '--quiet', pathToFileURL(bare).href, 'HEAD:refs/heads/main');
+      };
+      moveOn('one.md');
+      expect((await sh('module', 'get', 'auth')).out).toMatch(/✓ auth: updated \(1 new commit\(s\)\)/);
+      moveOn('two.md');
+      process.chdir(path.join(ws, 'modules', 'auth'));
+      expect((await sh('get')).out).toMatch(/^✓ Up to date\.\n✓ auth: updated \(1 new commit\(s\)\)\n?$/);
+      moveOn('three.md');
+      process.chdir(ws);
+      expect((await sh('get')).out).toMatch(/✓ auth: updated \(1 new commit\(s\)\)/);
+      expect(fs.existsSync(path.join(ws, 'modules', 'auth', 'three.md'))).toBe(true);
     } finally {
       found.mockRestore();
     }
   });
 });
 
-describe('spl update and product features', () => {
+describe('line update and product features', () => {
   it('takes the newest version a range allows, and shows what changed', async () => {
     expect((await sh('module', 'new', 'draw')).code).toBe(0);
     const manifest = path.join(ws, 'modules', 'draw', '.linea', 'module.json');
@@ -231,19 +258,19 @@ describe('spl update and product features', () => {
     const line = createLocalModularLine({ workdir: ws, name: 'gis' });
     await setLocalLineModules(ws, line.dir, { 'file:modules/draw': '^1.0.0' });
     process.chdir(line.dir);
-    expect((await sh('spl', 'update')).out).toMatch(/Already on the newest versions/);
+    expect((await sh('line', 'update')).out).toMatch(/Already on the newest versions/);
 
     edit(manifest, (m) => { m['version'] = '1.2.0'; });
-    const updated = await sh('spl', 'update');
+    const updated = await sh('line', 'update');
     expect(updated.err).toBe('');
     expect(updated.out).toMatch(/1 change\(s\) pinned/);
     expect(updated.out).toMatch(/modules\/draw\s+1\.0\.0 → 1\.2\.0/);
     expect(JSON.parse(fs.readFileSync(path.join(line.dir, 'linea.lock.json'), 'utf8')).packages['file:modules/draw'].version).toBe('1.2.0');
-    expect((await sh('spl', 'update', 'nothing')).err).toMatch(/not in the lockfile/);
+    expect((await sh('line', 'update', 'nothing')).err).toMatch(/not in the lockfile/);
   });
 
   it('shows, adds and removes the features a product selects, and refuses one that does not exist', async () => {
-    expect((await sh('spl', 'new', 'shop', '--kind', 'plain', '--local')).code).toBe(0);
+    expect((await sh('line', 'new', 'shop', '--kind', 'plain', '--local')).code).toBe(0);
     const line = path.join(ws, 'shop');
     await setLineModel(line, 'features\n\tShop\n\t\toptional\n\t\t\tCart\n\t\t\tWishlist\n');
     process.chdir(line);

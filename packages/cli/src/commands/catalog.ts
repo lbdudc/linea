@@ -3,6 +3,7 @@ import { createPackageSource } from '@lbdudc/linea-git';
 import { parseFlags, flagString } from '../core/args.js';
 import { catalogOf, gitSettings, type GitSettings } from '../core/git.js';
 import type { Command } from './types.js';
+import { table } from './util.js';
 
 const LOCATION = /^(gitlab|github):(.+)$/;
 
@@ -23,13 +24,13 @@ const list: Command = {
   run: async ({ args, data }) => {
     const { positional, flags } = parseFlags(args, { value: { kind: undefined } });
     const kind = flagString(flags, 'kind');
-    if (kind !== undefined && kind !== 'module' && kind !== 'metamodel') return 'Usage: registry list [search] [--kind module|metamodel]';
+    if (kind !== undefined && kind !== 'module' && kind !== 'metamodel') return `✗ --kind is module or metamodel, not "${kind}".\n  usage: registry list [search] [--kind module|metamodel]`;
     const settings = gitSettings();
     const search = positional[0]?.toLowerCase();
     const entries = (await catalogOrFail(settings).list(kind ? { kind } : {})).filter((e) => !search || `${e.name} ${e.description ?? ''} ${e.location}`.toLowerCase().includes(search));
     data?.(entries);
     if (!entries.length) return `Nothing is registered in ${settings.config.registry}${search ? ` matching "${search}"` : ''}. Add a package with: registry add <location>`;
-    return entries.map((e) => `  ${e.kind === 'module' ? 'module   ' : 'metamodel'}  ${e.name.padEnd(18)} ${e.location}${e.description ? `  — ${e.description}` : ''}`).join('\n');
+    return [...table(entries.map((e) => [e.name, e.kind])), '', 'module show <name> or metamodel show <name> for details'].join('\n');
   },
 };
 
@@ -61,7 +62,7 @@ const remove: Command = {
     const catalog = catalogOrFail(settings);
     if (!(await catalog.get({ location }))) return `· ${location} is not registered: nothing changed.`;
     await catalog.remove({ location });
-    return `✓ Removed ${location} from ${settings.config.registry}. SPLs can still use it: the registry only lists.`;
+    return `✓ Removed ${location} from ${settings.config.registry}. Lines can still use it: the registry only lists.`;
   },
 };
 

@@ -67,7 +67,7 @@ describe('git access to the repositories of LINEA itself', () => {
     const settings = gitSettings({}, local);
     expect(() => gitProviderOf(settings)).toThrow(LOCAL_HOST_LIMIT);
     const files = { read: async () => null, list: async () => [] } as never;
-    const source = packageSourceOf(files, {}, local);
+    const source = packageSourceOf(files, undefined, {}, local);
     expect(source).not.toBe(files);
     // a location that is not one is refused before git runs
     expect(source.listVersions({ location: 'local:../outside' })).rejects.toThrow(/not a package location/);

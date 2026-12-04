@@ -7,7 +7,7 @@ import { theme } from './theme.js';
 import { contextLine, modeOf } from '../core/mode.js';
 
 /**
- * The line under the prompt. On the left what you can press, on the right where you are: the SPL or product, its branch, what is
+ * The line under the prompt. On the left what you can press, on the right where you are: the line or product, its branch, what is
  * waiting to be pushed or fetched, and whether you are signed in to LINEA.
  */
 export function StatusBar(props: { session: Session; state: GuideState }) {
@@ -21,7 +21,7 @@ export function StatusBar(props: { session: Session; state: GuideState }) {
       {/* what used to be said here (Tab, history, keys) is buttons under the prompt now */}
       <box />
       <box flexDirection="row" flexShrink={0}>
-        <Show when={name()} fallback={<text fg={theme.faint}>{'not in an SPL'}</text>}>
+        <Show when={name()} fallback={<text fg={theme.faint}>{'not in a line'}</text>}>
           <text fg={theme.brand}>{name()}</text>
         </Show>
         <Show when={here()?.branch}>

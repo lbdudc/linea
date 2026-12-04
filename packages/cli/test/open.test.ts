@@ -100,7 +100,7 @@ describe('linea open', () => {
   });
   afterEach(() => restore());
 
-  /** An SPL with a module of the workspace, and a product with a model. */
+  /** A line with a module of the workspace, and a product with a model. */
   const workspace = async () => {
     const ws = seededWorkspace(path.join(tmp, 'ws'));
     createLocalPackage({ workdir: ws, kind: 'metamodel', name: 'shapes' });
@@ -117,19 +117,19 @@ describe('linea open', () => {
     return { ws, line };
   };
 
-  it('opens an SPL as a workspace with the modules it uses next to it', async () => {
+  it('opens a line as a workspace with the modules it uses next to it', async () => {
     const { ws, line } = await workspace();
     fakeCommand('code');
     const r = await sh('open');
     expect(r.err.replace(/^[●◐○] .*\n/, '')).toBe('');
-    expect(r.out).toMatch(/Opened SPL gis in code/);
+    expect(r.out).toMatch(/Opened line gis in code/);
 
     const file = path.join(line.dir, '.linea', 'gis.code-workspace');
     expect(started).toHaveLength(1);
     expect(started[0]!.targets).toEqual([file]);
     const content = JSON.parse(fs.readFileSync(file, 'utf8'));
     const names = content.folders.map((f: { name: string }) => f.name);
-    expect(names[0]).toBe('gis (SPL)');
+    expect(names[0]).toBe('gis (line)');
     expect(names).toEqual(expect.arrayContaining(['draw (module)', 'shapes (metamodel)']));
     // paths are relative to the file, so the checkout can move
     expect(path.resolve(path.dirname(file), content.folders[names.indexOf('draw (module)')].path)).toBe(path.join(ws, 'modules', 'draw'));
@@ -166,13 +166,13 @@ describe('linea open', () => {
     expect(remote.err).toMatch(/get github:acme\/auth/);
   });
 
-  it('show says what the folded-in commands said: the modules of an SPL, the models of a product', async () => {
+  it('show says what the folded-in commands said: the modules of a line, the models of a product', async () => {
     await workspace();
-    const spl = await sh('spl', 'show');
-    expect(spl.out).toMatch(/SPL: gis \(made of modules\)/);
+    const spl = await sh('line', 'show');
+    expect(spl.out).toMatch(/Line: gis \(made of modules\)/);
     expect(spl.out).toMatch(/Direct modules:\s+draw/);
     expect(spl.out).toMatch(/Resolved \(dependencies first\):/);
-    expect((await sh('spl', 'modules')).err).toMatch(/is now: spl show/); // the old name says where it went
+    expect((await sh('line', 'modules')).err).toMatch(/is now: line show/); // the old name says where it went
 
     const product = await sh('product', 'show', 'shop');
     expect(product.out).toMatch(/Product: shop/);

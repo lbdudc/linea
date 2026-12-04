@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -309,6 +310,21 @@ for (const harness of harnesses) {
         expect(patched?.warnings?.[0]).toMatch(/imply a minor one/)
         expect((await provider.getRelease({ token, id: module?.id as number, tag: 'v1.2.1' }))!.description).toContain('more shapes')
       })
+    })
+
+    it('publishes a git copy as git commits it (not the CRLF core.autocrlf leaves on disk), and not where the copy came from', async () => {
+      const dir = workspace()
+      const draw = path.join(dir, 'modules/draw')
+      fs.writeFileSync(path.join(draw, 'model.uvl'), 'features\r\n\tDraw\r\n')
+      fs.writeFileSync(path.join(draw, '.linea/origin.json'), '{"kind":"module"}')
+      execFileSync('git', ['init', '-q'], { cwd: draw })
+      execFileSync('git', ['config', 'core.autocrlf', 'true'], { cwd: draw })
+      const provider = host.provider()
+      await publishFolder({ provider, token, dir, root: await root(provider), only: 'draw' })
+      const [module] = await listPackages({ provider: host.provider(), token, kind: 'module' })
+      const read = (file: string) => provider.readFile({ token, id: module?.id as number, path: file, ref: 'main' })
+      expect((await read('model.uvl'))!.toString('utf8')).toBe('features\n\tDraw\n')
+      expect(await read('.linea/origin.json')).toBeFalsy()
     })
 
     it('publishes the packages of a folder, and linea-core resolves them from there', async () => {
