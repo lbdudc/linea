@@ -133,3 +133,15 @@ describe('ProductDetail — reconciliación del spec tras generar', () => {
     expect(wrapper.vm.changes).toBe(true)
   })
 })
+
+describe('ProductDetail — el error de una generación se cuenta una vez', () => {
+  it('el error que llega del servidor sustituye al que la página puso por su cuenta, con su detalle', async () => {
+    const wrapper = mountPage()
+    await flush()
+    wrapper.vm.messages = [{ type: 'info', message: 'log.waiting_checks' }, { type: 'error', message: 'error_messages.internal_error', local: true }]
+    wrapper.vm.onGenerationEvent({ type: 'error', message: 'error_messages.internal_error', detail: '502 Bad Gateway' })
+    expect(wrapper.vm.messages).toHaveLength(2)
+    expect(wrapper.vm.messages.at(-1)).toMatchObject({ detail: '502 Bad Gateway' })
+    expect(wrapper.vm.messages.at(-1).local).toBeUndefined()
+  })
+})

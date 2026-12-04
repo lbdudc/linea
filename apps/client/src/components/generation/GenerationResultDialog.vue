@@ -111,7 +111,10 @@
           <StepPanels>
             <StepPanel :value="steps[0].key">
               <div class="gr__stage-body">
-                <Message v-if="failureStage === 'generate'" severity="error" :closable="false" name="gr-failed" :class="{ gr__located: failureLocated('generate') }"><span>{{ failureMessage }}</span><details v-if="failureDetail" class="gr__failure-detail" name="gr-failure-detail"><summary>{{ $t('generation.gr_failure_detail') }}</summary><pre>{{ failureDetail }}</pre><PrimeButton :label="$t('generation.gr_failure_copy')" icon="pi pi-copy" size="small" severity="secondary" text name="gr-failure-copy" @click="copyFailure" /></details><div class="gr__report"><PrimeButton :label="$t('quick.report_problem')" icon="pi pi-exclamation-circle" size="small" severity="secondary" outlined name="gr-report" @click="reportProblem" /></div></Message>
+                <GenerationFailure
+                  v-if="failureStage === 'generate'" name="gr-failed" :message="failureMessage" :detail="failureDetail" :where="failureNode"
+                  :located="failureLocated('generate')" @locate="locateFailure" @copy="copyFailure" @report="reportProblem"
+                />
                 <GenerationFlow v-if="showFlow" :messages="generateMessages" :status="flowStatus" :selected="selectedIn('generate')" @locate="locate('generate', $event)" />
                 <p v-if="running && !generateMessages.length" class="gr__state">
                   <i class="pi pi-spin pi-spinner" aria-hidden="true" /> {{ $t('generation.starting') }}
@@ -132,7 +135,10 @@
 
             <StepPanel :value="steps[1].key">
               <div class="gr__stage-body">
-                <Message v-if="failureStage === 'deploy'" severity="error" :closable="false" name="gr-deploy-failed" :class="{ gr__located: failureLocated('deploy') }"><span>{{ failureMessage }}</span><details v-if="failureDetail" class="gr__failure-detail"><summary>{{ $t('generation.gr_failure_detail') }}</summary><pre>{{ failureDetail }}</pre><PrimeButton :label="$t('generation.gr_failure_copy')" icon="pi pi-copy" size="small" severity="secondary" text @click="copyFailure" /></details><div class="gr__report"><PrimeButton :label="$t('quick.report_problem')" icon="pi pi-exclamation-circle" size="small" severity="secondary" outlined name="gr-report" @click="reportProblem" /></div></Message>
+                <GenerationFailure
+                  v-if="failureStage === 'deploy'" name="gr-deploy-failed" :message="failureMessage" :detail="failureDetail" :where="failureNode"
+                  :located="failureLocated('deploy')" @locate="locateFailure" @copy="copyFailure" @report="reportProblem"
+                />
                 <CommitFlow v-if="commitBegun" :messages="messages" :status="flowStatus" :selected="selectedIn('deploy')" @locate="locate('deploy', $event)" />
                 <StepSection
                   v-if="deployMessages.length"
@@ -158,7 +164,7 @@
                   target="_blank"
                   rel="noopener noreferrer"
                 >{{ $t('labels.open_in_gitlab') }}</a>
-                <template v-if="succeeded && !unchanged && deployable && (!current.historic || pipeline) && !showChecks && view.decision !== 'reject'">
+                <template v-if="(succeeded || failedOnMain) && !unchanged && deployable && (!current.historic || pipeline) && !showChecks && view.decision !== 'reject'">
                   <div class="gr__pipeline" :class="[`gr__pipeline--${pipelineTone}`, { gr__located: selectedIn('deploy') === 'release' }]" name="gr-pipeline">
                     <i :class="pipelineIcon" aria-hidden="true" />
                     <div class="gr__pipeline-text">
@@ -358,9 +364,10 @@ import SpecChangesView from './SpecChangesView.vue';
 import GenerationFlow from './GenerationFlow.vue';
 import CommitFlow from './CommitFlow.vue';
 import StepSection from './StepSection.vue';
+import GenerationFailure from './GenerationFailure.vue';
 import EmbeddedFrame from './EmbeddedFrame.vue';
-import { hasFlow, logOfFlowNode } from 'src/utils/generationFlow';
-import { commitStarted, logOfStep, stagesOf } from 'src/utils/commitFlow';
+import { flowOf, hasFlow, logOfFlowNode } from 'src/utils/generationFlow';
+import { commitFlowOf, commitStarted, logOfStep, stagesOf } from 'src/utils/commitFlow';
 import productService from 'src/services/productService';
 import { diffSpecs } from 'src/utils/specDiff';
 import { bumpVersion } from 'src/utils/bumpVersion';
@@ -384,6 +391,9 @@ const emptyView = () => ({
   watching: false, watchedAt: 0,
 });
 const FINISHED = ['success', 'warning'];
+const told = (run, key) => (run?.messages ?? []).some((m) => m.message === key);
+const reachedMain = (run) => run?.status === 'error' && told(run, 'log.merged_merge_request');
+const followed = (run) => FINISHED.includes(run?.status) || reachedMain(run);
 
 // the list of a batch stays as the person left it, like the explorer of the app
 const COLLAPSE_KEY = 'linea.generation.listCollapsed';
@@ -397,7 +407,7 @@ const readCollapsed = () => {
 export default {
   name: 'GenerationResultDialog',
   components: {
-    PrimeDialog: Dialog, PrimeButton: Button, Message, ProgressBar, Stepper, StepList, Step, StepPanels, StepPanel, LogItem, SpecChangesView, PipelineJobs, MergeRequestChecks, GenerationFlow, CommitFlow, StepSection,
+    PrimeDialog: Dialog, PrimeButton: Button, Message, ProgressBar, Stepper, StepList, Step, StepPanels, StepPanel, LogItem, SpecChangesView, PipelineJobs, MergeRequestChecks, GenerationFlow, CommitFlow, StepSection, GenerationFailure,
   },
   directives: { tooltip: Tooltip },
   props: {
@@ -453,7 +463,8 @@ export default {
     showChecks() {
       const run = this.current;
       if (run?.checksRequest) return true;
-      return Boolean(run) && !run.historic && (this.running || this.awaitingDecision) && this.messages.some((m) => m.message === 'log.waiting_checks');
+      if (!run || run.historic || !told(run, 'log.waiting_checks')) return false;
+      return this.running || this.awaitingDecision || (this.failureStage === 'deploy' && !reachedMain(run));
     },
     awaitingDecision() {
       return !this.running && Boolean(this.current?.result?.checksFailed) && !this.view.decision;
@@ -486,8 +497,30 @@ export default {
     deployMessages() {
       return this.messages.filter((m, index) => this.messageStages[index] === 'deploy');
     },
+    located() {
+      if (this.view.located !== undefined) return this.view.located;
+      return this.failureNode?.failed ? { stage: this.failureNode.stage, key: this.failureNode.key } : null;
+    },
+    failureNode() {
+      const stage = this.failureStage;
+      if (!stage || this.cancelled) return null;
+      if (stage === 'generate') {
+        const { modules, metamodels, stages } = flowOf(this.generateMessages, 'failed');
+        const pkg = [...modules, ...metamodels].find((node) => node.state === 'failed');
+        if (pkg) return { stage, key: pkg.id, label: pkg.name, failed: true };
+        const failed = stages.find((node) => node.state === 'failed');
+        const done = [...stages].reverse().find((node) => node.state === 'done');
+        const node = failed ?? done;
+        return node ? { stage, key: node.key, label: this.$t(`generation.flow_stage_${node.key}`), failed: Boolean(failed) } : null;
+      }
+      const { steps } = commitFlowOf(this.messages, 'failed');
+      const failed = steps.find((step) => step.state === 'failed');
+      const done = [...steps].reverse().find((step) => step.state === 'done');
+      const step = failed ?? done;
+      return step ? { stage, key: step.key, label: this.$t(`generation.commit_step_${step.key}`), failed: Boolean(failed) } : null;
+    },
     locatedLogs() {
-      const located = this.view.located;
+      const located = this.located;
       if (!located) return new Set();
       return new Set(located.stage === 'generate'
         ? logOfFlowNode(this.generateMessages, this.flowStatus, located.key)
@@ -523,6 +556,9 @@ export default {
     },
     succeeded() {
       return !this.running && FINISHED.includes(this.current?.status);
+    },
+    failedOnMain() {
+      return reachedMain(this.current);
     },
     icon() {
       return {
@@ -603,8 +639,13 @@ export default {
     },
     // what the log said about why (the message of the template that threw, a conflicting file...), when it said it
     failureDetail() {
-      const last = [...this.messages].reverse().find((m) => m.type === 'error');
-      return last?.detail ? String(last.detail) : '';
+      const errors = this.messages.filter((m) => m.type === 'error');
+      const last = errors.at(-1);
+      if (!last) return '';
+      if (last.detail) return String(last.detail);
+      const said = this.failureMessage;
+      const told = [...errors.map((m) => this.$t(m.message, m.params ?? [])), ...(last.params ?? []).map(String)];
+      return [...new Set(told)].filter((text) => text && !said.includes(text)).join('\n\n');
     },
     pipelineTone() {
       const status = this.pipeline?.status;
@@ -681,7 +722,7 @@ export default {
       if (key === 'generate' && open) this.scrollLog();
     },
     selectedIn(stage) {
-      const located = this.view.located;
+      const located = this.located;
       return located?.stage === stage ? located.key : null;
     },
     failureLocated(stage) {
@@ -707,8 +748,14 @@ export default {
       if (answer.decision === 'merge' && !answer.conflicts) this.loadChanges(run);
       this.$emit('decided', { runId: run.id, productId: run.productId, ...answer });
     },
+    locateFailure() {
+      const node = this.failureNode;
+      if (!node || !this.current) return;
+      if (this.selectedIn(node.stage) === node.key) this.patchView(this.current.id, { located: null });
+      this.locate(node.stage, node.key);
+    },
     scrollLog() {
-      if (this.selectedIn('generate')) return;
+      if (this.view.located) return;
       this.$nextTick(() => {
         const el = this.$refs.log;
         if (el) el.scrollTop = el.scrollHeight;
@@ -733,7 +780,7 @@ export default {
     },
     needsPolling(run) {
       const view = this.views[run.id];
-      return Boolean(view?.watching) && !run.historic && FINISHED.includes(run.status) && run.result?.changed !== false && run.deployable !== false
+      return Boolean(view?.watching) && !run.historic && followed(run) && run.result?.changed !== false && run.deployable !== false
         && !view.gaveUp && !(view.pipeline && PIPELINE_FINAL.includes(view.pipeline.status));
     },
 

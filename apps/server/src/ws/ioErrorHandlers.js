@@ -43,14 +43,14 @@ const ioCodeErrorHandlers = {
 };
 
 const ioErrorHandlers = {
-    GitLabError: (req) => {
-        emitError(req, 'error_messages.gitlab_error')
+    GitLabError: (req, error) => {
+        emitError(req, 'error_messages.gitlab_error', error?.message)
     },
     GitLabAuthError: (req) => {
         emitError(req, 'error_messages.incorrect_credentials')
     },
-    GitError: (req) => {
-        emitError(req, 'error_messages.gitlab_error')
+    GitError: (req, error) => {
+        emitError(req, 'error_messages.gitlab_error', error?.message)
     },
     GitAuthError: (req) => {
         emitError(req, 'error_messages.incorrect_credentials')
@@ -88,8 +88,8 @@ const ioErrorHandlers = {
     ProductSpecFileError: (req) => {
         emitError(req, 'error_messages.product_spec_invalid')
     },
-    InternalServerError: (req) => {
-        emitError(req, 'error_messages.internal_error')
+    InternalServerError: (req, error) => {
+        emitError(req, 'error_messages.internal_error', error?.message)
     },
   };
   

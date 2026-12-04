@@ -47,6 +47,20 @@ describe('dispatchIoError: mismo orden código-antes-que-nombre que onError', ()
     vi.restoreAllMocks();
   });
 
+  it('un error inesperado lleva su mensaje como detalle, para que la ventana de la generación diga qué pasó', async () => {
+    vi.spyOn(productService, 'findProductById').mockResolvedValue({ spec: { basicData: { version: '1.0.0' } } });
+    const created = vi.spyOn(logService, 'createLog').mockResolvedValue();
+    const { req, emit } = fakeReq();
+
+    dispatchIoError(new Error('502 Bad Gateway'), req);
+
+    await vi.waitFor(() => expect(created).toHaveBeenCalled());
+    expect(emit.mock.calls[0][1]).toMatchObject({ message: 'error_messages.internal_error', detail: '502 Bad Gateway' });
+    expect(created.mock.calls[0][0]).toMatchObject({ message: 'error_messages.internal_error', params: ['502 Bad Gateway'] });
+
+    vi.restoreAllMocks();
+  });
+
   it('sigue cayendo por nombre para los errores del monolito, sin .code', async () => {
     vi.spyOn(productService, 'findProductById').mockResolvedValue({ spec: { basicData: { version: '1.0.0' } } });
     vi.spyOn(logService, 'createLog').mockResolvedValue();

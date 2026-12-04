@@ -1692,6 +1692,11 @@ export default {
     },
     onGenerationEvent(data) {
       if (data?.productId && String(data.productId) !== String(this.id)) return;
+      const last = this.messages.at(-1);
+      if (data?.type === 'error' && last?.local && last.message === data.message) {
+        this.messages.splice(-1, 1, data);
+        return;
+      }
       this.messages.push(data);
     },
 
@@ -1990,7 +1995,7 @@ export default {
         const message = error.response?.data?.error || 'error_messages.internal_error';
         // The panel has to say it failed even when the server never got to emit an error event.
         if (this.generationPanel && this.messages.at(-1)?.type !== 'error') {
-          this.messages.push({ type: 'error', message, createdAt: new Date() });
+          this.messages.push({ type: 'error', message, createdAt: new Date(), local: true });
         }
         const told = this.messages.at(-1);
         notify({ type: 'negative', message: told?.type === 'error' ? this.$t(told.message, told.params) : this.$t(message), position: 'bottom-right' });

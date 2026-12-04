@@ -118,9 +118,35 @@ describe('GenerationResultDialog: from a drawing to its log', () => {
   it('takes the error to the stage that failed, and marks its notice', async () => {
     mountDialog([run({ status: 'error', result: null, messages: [...made.slice(0, 3), { message: 'error_messages.internal_error', type: 'error' }] })])
     await settle()
-    await click('gflow-stage-check')
     expect(located()).toHaveLength(2)
     expect(document.body.querySelector('[name="gr-failed"]').className).toContain('gr__located')
+    await click('gflow-stage-check')
+    expect(located()).toHaveLength(0)
+    await click('gr-failure-locate')
+    expect(located()).toHaveLength(2)
+  })
+
+  it('keeps the log of every step of a run that failed, and says where and why', async () => {
+    const detail = "Cannot read properties of undefined (reading 'substring') (web/rest/_resource.java)"
+    mountDialog([run({
+      status: 'error', result: null,
+      messages: [
+        ...made.slice(0, 2),
+        { message: 'log.composing_platform', type: 'info' },
+        { message: 'log.deriving_code', type: 'info' },
+        { message: detail, type: 'error' },
+        { message: 'error_messages.template_error', params: [detail], type: 'error' },
+      ],
+    })])
+    await settle()
+    expect(document.body.querySelector('[name="gr-failure-where"]').textContent).toMatch(/Generaci/)
+    expect(document.body.querySelector('[name="gr-failure-detail"]').textContent).toBe(detail)
+    expect(document.body.querySelector('[name="gr-log-body"]').style.display).not.toBe('none')
+    expect(document.body.querySelectorAll('[name="gr-log"] .log-item')).toHaveLength(6)
+    expect(document.body.querySelectorAll('[name="gr-log"] .log-item--error .pi-times-circle')).toHaveLength(2)
+    expect(located()).toHaveLength(3)
+    await click('gflow-node-main')
+    expect(located()).toHaveLength(1)
   })
 
   it('marks any step of the one drawing and its log, in the same step', async () => {
@@ -415,6 +441,75 @@ describe('GenerationResultDialog', () => {
       expect(document.body.querySelector('[name="gr-deploy-failed"]')).toBeTruthy()
       expect(document.body.querySelector('[name="gr-failed"]')).toBeFalsy()
       expect(isShown('gr-deploy-log')).toBe(true)
+    })
+
+    it('says after which step a run stopped when no step failed', async () => {
+      const at = new Date()
+      mountDialog([run({
+        status: 'error', result: null,
+        messages: [
+          { type: 'success', message: 'log.generated_product', params: ['1.0.1'], createdAt: at },
+          { type: 'info', message: 'log.created_branch', params: ['generation/1.0.1', 'bigbang'], createdAt: at },
+          { type: 'info', message: 'log.commited_generation', params: ['generation/1.0.1'], createdAt: at },
+          { type: 'info', message: 'log.created_merge_request', params: ['generation/1.0.1', 'bigbang'], createdAt: at },
+          { type: 'info', message: 'log.merged_merge_request_deleted', params: ['generation/1.0.1', 'bigbang'], createdAt: at },
+          { type: 'info', message: 'log.created_merge_request', params: ['bigbang', 'main'], createdAt: at },
+          { type: 'info', message: 'log.checks_finished', params: ['success'], createdAt: at },
+          { type: 'info', message: 'log.merged_merge_request', params: ['bigbang', 'main'], createdAt: at },
+          { type: 'error', message: 'error_messages.internal_error', createdAt: at },
+        ],
+      })])
+      await settle()
+      expect(document.body.querySelector('[name="gr-failure-where"]').textContent).toMatch(/despu[eé]s de: Fusi/)
+      expect(document.body.querySelector('[name="gr-failure-locate"]')).toBeFalsy()
+      expect(isShown('gr-deploy-log')).toBe(true)
+      expect(document.body.querySelectorAll('[name="gr-deploy-log"] .log-item')).toHaveLength(8)
+      expect(document.body.querySelector('[name="gr-deploy-log"] .log-item--error')).toBeTruthy()
+    })
+
+    it('keeps the checks of the merge request and their jobs when the run fails while waiting for them', async () => {
+      const at = new Date()
+      service.getLatestMergeRequest = vi.fn().mockResolvedValue({
+        number: 7, state: 'opened', webUrl: 'http://git/mr/7',
+        pipeline: { id: 3, status: 'failed' }, jobs: [{ id: 2, name: 'test', stage: 'test', status: 'failed', duration: 6, webUrl: '' }],
+        failed: { id: 2, name: 'test', trace: 'expected 3 features, received 2' },
+      })
+      mountDialog([run({
+        status: 'error', result: null,
+        messages: [
+          { type: 'success', message: 'log.generated_product', params: ['1.0.1'], createdAt: at },
+          { type: 'info', message: 'log.created_branch', params: ['generation/1.0.1', 'bigbang'], createdAt: at },
+          { type: 'info', message: 'log.created_merge_request', params: ['bigbang', 'main'], createdAt: at },
+          { type: 'info', message: 'log.waiting_checks', createdAt: at },
+          { type: 'error', message: 'error_messages.internal_error', createdAt: at },
+        ],
+      })])
+      await settle()
+      expect(document.body.querySelector('[name="gr-deploy-failed"]')).toBeTruthy()
+      expect(document.body.querySelector('[name="mr-checks"]')).toBeTruthy()
+      expect(service.getLatestMergeRequest).toHaveBeenCalled()
+    })
+
+    it('keeps following the pipeline and its jobs when the run fails after the code reached the default branch', async () => {
+      const at = new Date()
+      service.getPipeline.mockResolvedValue(failedPipeline)
+      mountDialog([run({
+        status: 'error', result: null,
+        messages: [
+          { type: 'success', message: 'log.generated_product', params: ['1.0.1'], createdAt: at },
+          { type: 'info', message: 'log.created_branch', params: ['generation/1.0.1', 'bigbang'], createdAt: at },
+          { type: 'info', message: 'log.created_merge_request', params: ['bigbang', 'main'], createdAt: at },
+          { type: 'info', message: 'log.waiting_checks', createdAt: at },
+          { type: 'info', message: 'log.checks_finished', params: ['success'], createdAt: at },
+          { type: 'info', message: 'log.merged_merge_request', params: ['bigbang', 'main'], createdAt: at },
+          { type: 'error', message: 'error_messages.internal_error', createdAt: at },
+        ],
+      })])
+      await settle()
+      expect(document.body.querySelector('[name="gr-deploy-failed"]')).toBeTruthy()
+      expect(document.body.querySelector('[name="gr-pipeline"]')).toBeTruthy()
+      expect(isShown('gr-jobs')).toBe(true)
+      expect(text()).toContain('test')
     })
 
     it('hides and shows the jobs of the pipeline', async () => {

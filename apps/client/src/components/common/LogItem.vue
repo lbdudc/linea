@@ -1,13 +1,14 @@
 <template>
-  <div class="log-item">
+  <div class="log-item" :class="`log-item--${log.type}`">
     <div class="log-item__icon">
-      <i class="pi pi-info-circle" :style="{ color: `var(${colorVars[log.type]})`, fontSize: '34px' }" aria-hidden="true" />
+      <i :class="icons[log.type] ?? icons.info" :style="{ color: `var(${colorVars[log.type] ?? colorVars.info})` }" aria-hidden="true" />
     </div>
 
     <div class="log-item__content">
       <div class="log-item__message">
         <span v-html="$t(log.message, log.params)"></span>
       </div>
+      <pre v-if="log.detail" class="log-item__detail" name="log-detail">{{ log.detail }}</pre>
       <div class="log-item__meta">
         {{ formatDate(log.createdAt) }}<template v-if="took"> · <span class="log-item__took" name="log-took">{{ took }}</span></template>
       </div>
@@ -41,6 +42,13 @@ export default {
         info:    '--p-primary-color',
         cancelled: '--text-muted',
       },
+      icons: {
+        success: 'pi pi-check-circle',
+        warning: 'pi pi-exclamation-triangle',
+        error: 'pi pi-times-circle',
+        info: 'pi pi-info-circle',
+        cancelled: 'pi pi-ban',
+      },
     };
   },
   computed: {
@@ -69,6 +77,9 @@ export default {
   &__icon {
     flex-shrink: 0;
     padding-top: 2px;
+    font-size: 22px;
+
+    i { font-size: inherit; }
   }
 
   &__content {
@@ -86,6 +97,28 @@ export default {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  &--error &__message,
+  &--warning &__message {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  &--error &__message { color: var(--status-bad); }
+
+  &__detail {
+    margin: 4px 0 0;
+    max-height: 160px;
+    overflow: auto;
+    padding: 6px 8px;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    background: var(--p-content-background);
+    border: 1px solid var(--p-content-border-color);
+    border-radius: 6px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   &__meta {
