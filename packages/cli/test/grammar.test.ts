@@ -10,7 +10,7 @@ import { createLocalModularLine } from '../src/core/workspace.js';
 
 describe('tokenize and parseFlags', () => {
   it('groups quotes and splits on spaces', () => {
-    expect(tokenize(`line new "my spl" --desc 'a b'`)).toEqual(['line', 'new', 'my spl', '--desc', 'a b']);
+    expect(tokenize(`ln new "my spl" --desc 'a b'`)).toEqual(['ln', 'new', 'my spl', '--desc', 'a b']);
     expect(tokenize('  a   b ')).toEqual(['a', 'b']);
     expect(tokenize('x ""')).toEqual(['x', '']);
   });
@@ -90,12 +90,12 @@ describe('linea <command> from a shell', () => {
   it('works from the folder you are in: Line, then product, with no names repeated', async () => {
     const ws = seededWorkspace(path.join(tmp, 'ws'));
     process.chdir(ws);
-    expect((await sh('line', 'new', 'gis', '--kind', 'plain', '--local')).code).toBe(0);
+    expect((await sh('ln', 'new', 'gis', '--kind', 'plain', '--local')).code).toBe(0);
     const line = { dir: path.join(ws, 'gis') };
 
     process.chdir(line.dir);
-    expect(await sh('line', 'show')).toMatchObject({ code: 0 });
-    expect((await sh('line', 'show')).out).toMatch(/gis/);
+    expect(await sh('ln', 'show')).toMatchObject({ code: 0 });
+    expect((await sh('ln', 'show')).out).toMatch(/gis/);
 
     const made = await sh('product', 'new', 'shop');
     expect(made.err.replace(/^[●◐○] .*\n/, '')).toBe('');
@@ -109,17 +109,17 @@ describe('linea <command> from a shell', () => {
   });
 
   it('exit codes: 2 when used wrong, 1 when it cannot, and errors on stderr', async () => {
-    const bad = await sh('line', 'bogus');
+    const bad = await sh('ln', 'bogus');
     expect(bad.code).toBe(2);
     expect(bad.out).toBe('');
-    expect(bad.err).toMatch(/Unknown: line bogus/);
+    expect(bad.err).toMatch(/Unknown: ln bogus/);
 
     process.chdir(tmp);
     const none = await sh('fm', 'show');
     expect(none.code).toBe(1);
     expect(none.err).toMatch(/Not inside a line/);
 
-    expect((await sh('line', 'new')).code).toBe(2);
+    expect((await sh('ln', 'new')).code).toBe(2);
   });
 
   it('a command only the server can do asks you to sign in, and never starts without it', async () => {
@@ -134,28 +134,28 @@ describe('linea <command> from a shell', () => {
     process.chdir(tmp);
     const j = await sh('doctor', '--json');
     expect(Array.isArray(JSON.parse(j.out))).toBe(true);
-    const bad = await sh('line', 'delete', '--json');
+    const bad = await sh('ln', 'delete', '--json');
     expect(JSON.parse(bad.out)).toMatchObject({ ok: false });
   });
 
   it('creates a line of each kind: modules, plain and project', async () => {
     const ws = seededWorkspace(path.join(tmp, 'ws'));
     process.chdir(ws);
-    const modular = await sh('line', 'new', 'gis', '--local');
+    const modular = await sh('ln', 'new', 'gis', '--local');
     expect(modular.code).toBe(0);
     expect(fs.existsSync(path.join(ws, 'gis', 'spl.json'))).toBe(true);
 
-    const plain = await sh('line', 'new', 'old', '--kind', 'plain', '--local');
+    const plain = await sh('ln', 'new', 'old', '--kind', 'plain', '--local');
     expect(plain.code).toBe(0);
     // (every line has its spl.json now; a plain one asks for the feature metamodel only)
     expect(fs.readFileSync(path.join(ws, 'old', 'spl.json'), 'utf8')).toMatch(/"kind": "plain"/);
     expect(fs.existsSync(path.join(ws, 'old', 'src', 'platform'))).toBe(true);
 
-    const asked = await sh('line', 'new', 'older', '--plain', 'UML,SENSOR', '--local');
+    const asked = await sh('ln', 'new', 'older', '--plain', 'UML,SENSOR', '--local');
     expect(asked.code).toBe(0);
     expect(asked.out).toContain('--plain takes no models');
 
-    const project = await sh('line', 'new', 'sens', '--kind', 'project', '--metamodels', 'common', '--local');
+    const project = await sh('ln', 'new', 'sens', '--kind', 'project', '--metamodels', 'common', '--local');
     expect(project.code).toBe(0);
     expect(fs.readFileSync(path.join(ws, 'sens', 'spl.json'), 'utf8')).toMatch(/"kind": "project"[\s\S]*file:metamodels\/common/);
   });

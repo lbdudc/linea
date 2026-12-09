@@ -6,7 +6,7 @@ import { colorize, parseLine, TONE_COLOR } from '../src/ui/style.js';
 import { makeSession, newPlainLine, run, useTmpDirs } from './helpers.js';
 import { execute } from '../src/commands/dispatch.js';
 
-// Things are known by their names: `cd` goes to a line or a product by name (not by path), and `line list` colours each line by where it is.
+// Things are known by their names: `cd` goes to a line or a product by name (not by path), and `ln list` colours each line by where it is.
 
 const tmpDir = useTmpDirs('linea-cli-names');
 const cwd0 = process.cwd();
@@ -60,7 +60,7 @@ describe('cd goes by name', () => {
     }
   });
 
-  it('a product of the line you are in wins over a line of the same name, and a wrong name says what there is', async () => {
+  it('a product of the line you are in and a line of the same name: it asks which, by its folder; a wrong name says what there is', async () => {
     const { workdir, session } = await workspace();
     try {
       // a line called shop too
@@ -68,8 +68,9 @@ describe('cd goes by name', () => {
       await newPlainLine(session, 'shop');
       process.chdir(cwd0);
       session.cwd = path.join(workdir, 'alpha');
-      await run(session, 'cd', 'shop');
-      expect(session.cwd).toBe(path.join(workdir, 'alpha', 'shop')); // the product, being in alpha
+      await expect(run(session, 'cd', 'shop')).rejects.toThrow(/"shop" is the name of a product and of a line: cd to the one you mean by its folder: cd \.[\\/]shop · cd \.\.[\\/]shop/);
+      await run(session, 'cd', `.${path.sep}shop`);
+      expect(session.cwd).toBe(path.join(workdir, 'alpha', 'shop'));
 
       await expect(run(session, 'cd', 'nowhere')).rejects.toThrow(/No line, product, module or metamodel called "nowhere"\. Here: .*alpha/);
     } finally {
@@ -98,7 +99,7 @@ describe('places', () => {
   });
 });
 
-describe('colours of line list', () => {
+describe('colours of ln list', () => {
   const rows = [
     '  gis       here + LINEA  v1.0.0  ~\\ws\\gis',
     '  sketch    here only     v1.0.0',

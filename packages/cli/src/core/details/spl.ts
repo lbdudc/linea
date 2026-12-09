@@ -45,7 +45,7 @@ export function splDetail(session: Session, dir: string, tab?: string): DetailVi
   return {
     kind: 'spl',
     title: `Line ${name}`,
-    command: `line show ${name}`,
+    command: `ln show ${name}`,
     ...(origin?.webUrl ? { webUrl: origin.webUrl } : {}),
     ...(tab ? { tab } : {}),
     tabs: [
@@ -58,7 +58,7 @@ export function splDetail(session: Session, dir: string, tab?: string): DetailVi
               label: 'Modules',
               load: async () => {
                 const graph = await lineGraph(workdir, dir);
-                if (graph.nodes.length <= 1) return { empty: `${name} uses no modules or metamodels yet. Add one with: line add <module>` };
+                if (graph.nodes.length <= 1) return { empty: `${name} uses no modules or metamodels yet. Add one with: add <module>` };
                 return {
                   graph: { graph, describe: (node: GraphNode) => describeGraphNode(workdir, node), open: (node: { type: string }) => (node.type === 'spl' ? Promise.resolve({ kind: 'message' as const, text: `${name} is the root of this graph.`, tone: 'dim' as const }) : openGraphNode(workdir, node as never)) },
                 };

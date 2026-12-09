@@ -22,7 +22,7 @@ afterEach(() => {
   process.chdir(cwd0);
 });
 
-/** A workspace with `modules/draw`, a copy of gitlab:reg/modules/draw that `module get` would have made (its v0.1.0 published, unless not). */
+/** A workspace with `modules/draw`, a copy of gitlab:reg/modules/draw that `get` would have made (its v0.1.0 published, unless not). */
 async function workspace(origin = 'https://gitlab.test/reg/modules/draw', { published = true } = {}) {
   const workdir = tmpDir();
   const session = makeSession(workdir, { mode: 'offline' });
@@ -52,7 +52,7 @@ describe('a package of the host, with no access to the host', () => {
     const { workdir } = await workspace('https://gitlab.test/someone-else/draw');
     const source = packageSourceOf(createFsPackageSource({ root: workdir }), workdir, {}, undefined);
     await expect(source.listVersions({ location: 'gitlab:reg/modules/draw' })).rejects.toThrow(
-      /gitlab:reg\/modules\/draw is on the git host, linea has no access to it, and your workspace has no copy of it \(signed in, module get gitlab:reg\/modules\/draw brings one\)\. Not signed in to the git host: login/,
+      /gitlab:reg\/modules\/draw is on the git host, linea has no access to it, and your workspace has no copy of it \(signed in, get gitlab:reg\/modules\/draw brings one\)\. Not signed in to the git host: login/,
     );
   });
 
@@ -76,14 +76,14 @@ describe('a package of the host, with no access to the host', () => {
     await expect(elsewhere.read({ path: 'x' })).rejects.toThrow('unauthorized');
   });
 
-  it('lets a line add it by name, as the location of the host, and check without signing in', async () => {
+  it('lets a add it by name, as the location of the host, and check without signing in', async () => {
     const { workdir, session } = await workspace();
-    expect(await run(session, 'line new', 'gis', '--local')).toMatch(/✓ Created gis/);
+    expect(await run(session, 'ln new', 'gis', '--local')).toMatch(/✓ Created gis/);
     const lineDir = path.join(workdir, 'gis');
     session.cwd = lineDir;
     process.chdir(lineDir);
     try {
-      const added = await run(session, 'line add', 'draw');
+      const added = await run(session, 'add', 'draw');
       expect(added).toMatch(/gitlab:reg\/modules\/draw v0\.1\.0, read from its copy in your workspace/);
       expect(added).not.toMatch(/✗|no access|LINEA cannot use it/);
       expect(JSON.parse(fs.readFileSync(path.join(lineDir, 'spl.json'), 'utf8')).modules).toEqual({ 'gitlab:reg/modules/draw': '^0.1.0' });
@@ -112,12 +112,12 @@ describe('a package of the host, with no access to the host', () => {
     const { workdir, session } = await workspace(undefined, { published: false });
     const source = packageSourceOf(createFsPackageSource({ root: workdir }), workdir, {}, undefined);
     await expect(source.listVersions({ location: 'gitlab:reg/modules/draw' })).rejects.toThrow(/your copy of it \(modules\/draw\) has none of its published versions \(no tag vX\.Y\.Z\): sign in/);
-    expect(await run(session, 'line new', 'gis', '--local')).toMatch(/✓ Created gis/);
+    expect(await run(session, 'ln new', 'gis', '--local')).toMatch(/✓ Created gis/);
     const lineDir = path.join(workdir, 'gis');
     session.cwd = lineDir;
     process.chdir(lineDir);
     try {
-      expect(await run(session, 'line add', 'draw')).toMatch(/file:modules\/draw\. LINEA cannot use it: publish it before push/);
+      expect(await run(session, 'add', 'draw')).toMatch(/file:modules\/draw\. LINEA cannot use it: publish it before push/);
     } finally {
       process.chdir(cwd0);
     }

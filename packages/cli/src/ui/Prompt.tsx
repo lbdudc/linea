@@ -11,7 +11,7 @@ import { describePlace, placesFrom } from '../core/places.js';
 import { refreshRemoteSplNames, remoteCatalog, remoteSplNames, remoteSplSummaries } from '../core/remote.js';
 import { listLocalPackages } from '../core/workspace.js';
 import { brief, clip } from './style.js';
-import { flagsOf } from '../core/flags.js';
+import { flagsOf, GLOBAL_FLAGS } from '../core/flags.js';
 import { usageOf } from '../commands/help.js';
 import { theme } from './theme.js';
 
@@ -103,12 +103,18 @@ function placesToGet(partial: string): Named[] {
 }
 
 function splsToGet(cwd: string, workdir: string, remote: readonly string[]): Named[] {
-  const here = new Set(listLocalLines(findContext(cwd).workspace ?? workdir).map((l) => l.name));
+  const root = findContext(cwd).workspace ?? workdir;
+  const here = new Set(listLocalLines(root).map((l) => l.name));
   const onLinea = new Set(remote);
+  const local = listLocalPackages(root);
+  const { modules, metamodels } = remoteCatalog();
+  const onHost = [...modules.map((m) => ({ ...m, kind: 'module' })), ...metamodels.map((m) => ({ ...m, kind: 'metamodel' }))];
   return [
     ...remote.filter((n) => !here.has(n)).map((name) => ({ name, hint: 'LINEA only: bring it' })),
     ...remote.filter((n) => here.has(n)).map((name) => ({ name, hint: 'here + LINEA: update it' })),
     ...[...here].filter((n) => !onLinea.has(n)).map((name) => ({ name, hint: 'only here' })),
+    ...local.map((p) => ({ name: p.name, hint: `${p.kind} v${p.version} · here` })),
+    ...onHost.filter((m) => !local.some((p) => p.kind === m.kind && p.name === m.name)).map((m) => ({ name: m.name, hint: `${m.kind} on the git host: bring it · ${m.location}` })),
   ];
 }
 
@@ -119,9 +125,8 @@ function argSuggestions(cmd: NonNullable<ReturnType<typeof getCommand>>, where: 
   const root = findContext(where.cwd).workspace ?? where.workdir;
   const packages = (kind: 'module' | 'metamodel'): Named[] => listLocalPackages(root).filter((p) => p.kind === kind).map((p) => ({ name: p.name, hint: `${kind} v${p.version}${p.description ? ` · ${p.description}` : ''}` }));
   const host = (kind: 'modules' | 'metamodels'): Named[] => remoteCatalog()[kind].map((m) => ({ name: m.location, hint: `${kind === 'modules' ? 'module' : 'metamodel'} on the git host` }));
-  const hostByName = (kind: 'modules' | 'metamodels'): Named[] => remoteCatalog()[kind].map((m) => ({ name: m.name, hint: `${kind === 'modules' ? 'module' : 'metamodel'} on the git host · ${m.location}` }));
   if (cmd.choices) return cmd.choices.map((c) => ({ name: c, hint: '' }));
-  if (cmd.name === 'check') return [...productsHere(where.cwd), ...listLocalLines(root).map((l) => ({ name: l.name, hint: 'line' })), ...packages('module'), ...packages('metamodel')];
+  if (cmd.name === 'check' || cmd.name === 'show' || cmd.name === 'delete') return [...productsHere(where.cwd), ...listLocalLines(root).map((l) => ({ name: l.name, hint: 'line' })), ...packages('module'), ...packages('metamodel')];
   switch (cmd.arg) {
     case 'line':
       return listLocalLines(root).map((l) => ({ name: l.name, hint: `line · ${l.dir}` }));
@@ -131,17 +136,13 @@ function argSuggestions(cmd: NonNullable<ReturnType<typeof getCommand>>, where: 
       return packages('metamodel');
     case 'module+':
       return [...packages('module'), ...host('modules')];
-    case 'hostmodule':
-      return hostByName('modules');
-    case 'hostmetamodel':
-      return hostByName('metamodels');
     case 'splmodule': {
       // what the line you are in uses, as it names it
       const line = findContext(where.cwd).line;
       if (!line) return [];
       try {
         const spl = JSON.parse(fs.readFileSync(path.join(line.dir, 'spl.json'), 'utf8')) as { modules?: Record<string, string>; metamodels?: Record<string, string> };
-        return Object.entries({ ...spl.modules, ...spl.metamodels }).map(([location, range]) => ({ name: /^file:/.test(location) ? basename(location) : location, hint: `${range} · ${location}` }));
+        return Object.entries({ ...spl.modules, ...spl.metamodels }).map(([location, range]) => ({ name: location.replace(/\/+$/, '').split(/[/:]/).pop() ?? location, hint: `${range} · ${location}` }));
       } catch {
         return [];
       }
@@ -162,7 +163,7 @@ function argSuggestions(cmd: NonNullable<ReturnType<typeof getCommand>>, where: 
   }
 }
 
-/** The command a line starts with, by the longest name (`line new`, then `spl`), and how many words its name has. */
+/** The command a line starts with, by the longest name (`ln new`, then `spl`), and how many words its name has. */
 export function commandOf(words: readonly string[]): { cmd: NonNullable<ReturnType<typeof getCommand>>; n: number } | undefined {
   for (const n of [2, 1]) {
     if (words.length < n) continue;
@@ -174,8 +175,8 @@ export function commandOf(words: readonly string[]): { cmd: NonNullable<ReturnTy
 
 /** Flags of the command while one is being typed (`--ki`), and the values of a flag that has a fixed few (`--kind `). */
 function flagSuggestions(cmd: NonNullable<ReturnType<typeof getCommand>>, words: readonly string[], n: number, lead: string): { list: Suggestion[]; token: string } | undefined {
-  const flags = flagsOf(cmd);
-  if (!flags.length) return undefined;
+  const own = flagsOf(cmd);
+  const flags = [...own, ...GLOBAL_FLAGS.filter((g) => !own.some((f) => f.name === g.name) && !(g.name === '--offline' && (cmd.where === 'server' || cmd.requiresAuth)))];
   const last = words[words.length - 1] ?? '';
   const before = words.slice(0, -1).join(' ');
   const previous = words.length - 2 >= n ? words[words.length - 2]! : '';
@@ -226,7 +227,7 @@ function fileSuggestions(cmd: string, partial: string, lead = ''): Suggestion[] 
 }
 
 /**
- * What to offer for what is typed. A command is plain text (`line list`); a leading `/` is only a way to ask for the whole menu, and is
+ * What to offer for what is typed. A command is plain text (`ln list`); a leading `/` is only a way to ask for the whole menu, and is
  * kept in what is inserted when it was typed. Nothing is offered for an empty line.
  */
 export function buildSuggestions(value: string, tips: Tip[], where: { cwd: string; workdir: string; remote: readonly string[] }): { list: Suggestion[]; token: string } {
@@ -236,7 +237,7 @@ export function buildSuggestions(value: string, tips: Tip[], where: { cwd: strin
   if (!slash && text.trim() === '') return { list: [], token: '' };
   const lower = text.toLowerCase();
 
-  // still naming the command: `line l` and `line ` (its verbs) as well as `li`
+  // still naming the command: `ln l` and `ln ` (its verbs) as well as `l`
   const named = commandSuggestions(lower, tips, lead);
   if (named.length) return { list: named, token: lower };
 

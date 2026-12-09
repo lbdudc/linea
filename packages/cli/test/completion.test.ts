@@ -35,26 +35,49 @@ describe('completing get', () => {
     expect(offered('get gitlab:')).toEqual(['gitlab:linea/spls/gis/gis', 'gitlab:linea/spls/shop/shop']);
     expect(offered('get gitlab:linea/spls/sh')).toEqual(['gitlab:linea/spls/shop/shop']);
     expect(offered('get https://')).toEqual(['https://gitlab.test/linea/spls/gis/gis', 'https://gitlab.test/linea/spls/shop/shop']);
-    expect(offered('line get gitlab:')).toContain('gitlab:linea/spls/gis/gis');
   });
 });
 
-describe('completing module get and metamodel get', () => {
-  it('offers the names of the host, so the name typed is what runs, not its location', () => {
+describe('completing remove and update', () => {
+  it('offers what the line uses by its name, not by where it is', () => {
+    const line = path.join(tmp, 'lines', 'gis');
+    fs.mkdirSync(line, { recursive: true });
+    fs.writeFileSync(path.join(line, 'spl.json'), JSON.stringify({ name: 'gis', modules: { 'gitlab:linea/modules/map-viewer': '^1.0.0', 'file:../../modules/users': '*' } }));
+    const at = (value: string) => buildSuggestions(value, [], { cwd: line, workdir: tmp, remote: [] }).list.map((s) => s.label);
+    expect(at('remove ')).toEqual(['map-viewer', 'users']);
+    expect(at('update ma')).toEqual(['map-viewer']);
+  });
+});
+
+describe('completing get with a module or a metamodel', () => {
+  it('offers the names of the host after the lines, so the name typed is what runs, not its location', () => {
     const catalog = spyOn(remote, 'remoteCatalog').mockReturnValue({
       modules: [{ name: 'main-component', location: 'gitlab:linea/modules/main-component' }, { name: 'map-viewer-component', location: 'gitlab:linea/modules/map-viewer-component' }],
       metamodels: [{ name: 'datamodel', location: 'gitlab:linea/metamodels/datamodel' }],
     });
     try {
-      const typed = buildSuggestions('module get main-component', [], { cwd: tmp, workdir: tmp, remote: [] });
+      const typed = buildSuggestions('get main-component', [], { cwd: tmp, workdir: tmp, remote: [] });
       expect(typed.list[0]).toMatchObject({ label: 'main-component', token: 'main-component' });
       expect(typed.token).toBe('main-component');
-      expect(offered('module get ma')).toEqual(['main-component', 'map-viewer-component']);
-      expect(offered('metamodel get data')).toEqual(['datamodel']);
+      expect(offered('get ma')).toEqual(['main-component', 'map-viewer-component']);
+      expect(offered('get data')).toEqual(['datamodel']);
+      expect(offered('get ')).toEqual(['gis', 'shop', 'main-component', 'map-viewer-component', 'datamodel']);
       catalog.mockReturnValue({ modules: [{ name: 'map-viewer', location: 'gitlab:linea/modules/map-viewer' }, { name: 'map', location: 'gitlab:linea/modules/map' }], metamodels: [] });
-      expect(offered('module get map')[0]).toBe('map');
+      expect(offered('get map')[0]).toBe('map');
     } finally {
       catalog.mockRestore();
     }
+  });
+});
+
+describe('completing flags', () => {
+  it('offers the flags every command takes after its own, and --offline only where it changes something', () => {
+    expect(offered('ln new gis --of')).toEqual(['--offline']);
+    const all = offered('ln new gis --');
+    expect(all.slice(0, 2)).toEqual(['--kind', '--project']);
+    expect(all.slice(-3)).toEqual(['--json', '--offline', '--help']);
+    expect(offered('ln new gis --offline --')).not.toContain('--offline');
+    expect(offered('doctor --')).toEqual(expect.arrayContaining(['--json', '--offline', '--help']));
+    expect(offered('admin namespaces --')).toEqual(['--json', '--help']);
   });
 });

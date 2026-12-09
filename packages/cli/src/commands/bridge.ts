@@ -29,7 +29,7 @@ import {
   writeOrigin,
   type RepoState,
 } from '../core/gitops.js';
-import { hasPackages, lineKind, projectMetamodels } from './modules.js';
+import { hasPackages, lineKind, projectMetamodels, resolvePackage } from './modules.js';
 import { whyNoAccess } from '../core/credentialHelper.js';
 import { defaultDataDir, displayPath, resolvePath } from '../core/workdir.js';
 import type { SplalmLine, SplalmLineSummary, SplalmProductDetail, SplalmProductSummary } from '../core/types.js';
@@ -37,8 +37,8 @@ import { commandNamed } from './lookup.js';
 import { needsServerText, online } from '../core/mode.js';
 import type { Command, Session } from './types.js';
 import { excludeFromGit } from '../core/editor.js';
-import { readLocalProductSpec } from '../core/workspace.js';
-import { resolveNamed } from './util.js';
+import { listLocalPackages, readLocalProductSpec } from '../core/workspace.js';
+import { namedHere, resolveNamed } from './util.js';
 
 const workdirOf = (session: Session): string => session.workdir ?? defaultDataDir();
 
@@ -144,7 +144,7 @@ const clone: Command = {
     setStatus('asking LINEA for your lines…');
     const enrolled = (await splalm.get('/api/lines/enrolled')) as SplalmLineSummary[];
     const resolved = resolveNamed(enrolled.map((l) => ({ id: l._id, name: l.name })), lineArg, 'line');
-    if ('error' in resolved) throw new Error(`${resolved.error} See: line list`);
+    if ('error' in resolved) throw new Error(`${resolved.error} See: ln list`);
     setStatus(`reading ${lineArg} on LINEA…`);
     const line = (await splalm.get(`/api/lines/${resolved.id}`)) as SplalmLine;
     if (!line.webUrl) throw new Error(`${line.name} has no repository address on the server.`);
@@ -207,22 +207,70 @@ const clone: Command = {
 
 // ---------------------------------------------------------------- get
 
+type PackageKind = 'module' | 'metamodel';
+
+const sameName = (name: string, kinds: readonly string[]): string =>
+  `"${name}" is the name of a ${kinds.join(' and of a ')}: say which with ${kinds.map((k) => `get ${name} --${k}`).join(' or ')}.`;
+
+async function packageNamed(ctx: Parameters<Command['run']>[0], name: string): Promise<PackageKind | undefined> {
+  const { session } = ctx;
+  const wanted = name.toLowerCase();
+  const here = [...new Set(listLocalPackages(workdirOf(session)).filter((p) => p.name.toLowerCase() === wanted).map((p) => p.kind))];
+  if (here.length > 1) throw new Error(sameName(name, here));
+  let onLinea = false;
+  if (online(session)) {
+    ctx.setStatus('asking LINEA for your lines…');
+    const enrolled = (await splalm.get('/api/lines/enrolled')) as SplalmLineSummary[];
+    onLinea = enrolled.some((l) => l._id === name || l.name.toLowerCase() === wanted);
+  }
+  if (onLinea && here.length) throw new Error(sameName(name, ['line', ...here]));
+  if (here.length) return here[0];
+  if (onLinea) return undefined;
+  ctx.setStatus(`looking for ${name} on the git host…`);
+  const found: PackageKind[] = [];
+  let why = '';
+  for (const kind of ['module', 'metamodel'] as const) {
+    try {
+      await resolvePackage(session, kind, name, { hostOnly: true, unpublished: true });
+      found.push(kind);
+    } catch (e) {
+      const said = (e as Error).message;
+      if (/more than one/.test(said)) throw e;
+      if (/no git host to look/.test(said)) why = ' (there is no git host to look on)';
+      else if (/^Could not ask/.test(said)) why = ' (the git host could not be asked)';
+    }
+  }
+  if (found.length > 1) throw new Error(sameName(name, found));
+  if (found.length) return found[0];
+  if (online(session)) throw new Error(`No line, module or metamodel called "${name}"${why}. See: ln list · module list --remote · metamodel list --remote`);
+  throw new Error(`"${name}" is not a module or a metamodel of your workspace or of the git host${why}. As a line: ${needsServerText('get <line>', session).replace(/^✗ /, '')}`);
+}
+
 const get: Command = {
   name: 'get',
-  summary: 'Bring a line (or a package) from LINEA to work on; again: update it',
-  description: 'Bring a line and its products from LINEA, by name or by where its repository is (or a module or metamodel of the git host), to work on here; what is here already is updated (with no name: the module or metamodel you are in, the line you are in, or at the workspace every line and every copy of a module or metamodel)',
-  usage: 'get [line[:product] | gitlab:group/project | github:owner/repo | https://host/group/project] [--products all|none|a,b] [--dir folder]',
-  flags: ['--products all|none|a,b', '--dir folder'],
+  summary: 'Bring a line, a module or a metamodel to work on; again: update it',
+  description:
+    'Bring a line and its products from LINEA, or a module or metamodel of the git host, to work on here: by name or by where its repository is. What is here already is updated (fast-forward only). A name is looked for among your lines (here and on LINEA), then among the modules and metamodels (of your workspace, then of the git host); when it is of more than one, --line, --module or --metamodel says which. With no name: the module or metamodel you are in, the line you are in, or at the workspace every line and every copy of a module or metamodel',
+  usage: 'get [line[:product] | module | metamodel | gitlab:group/project | github:owner/repo | https://host/group/project] [--line|--module|--metamodel] [--products all|none|a,b] [--dir folder]',
+  flags: ['--line (the name is of a line)', '--module (the name is of a module)', '--metamodel (the name is of a metamodel)', '--products all|none|a,b (the products of a line)', '--dir folder'],
+  examples: ['get gis', 'get gis:shop', 'get map-viewer-component', 'get datamodel --metamodel', 'get gitlab:acme/maps', 'get'],
   arg: 'spl',
   run: async (ctx) => {
-    const { positional, flags } = parseFlags(ctx.args, { value: { products: undefined, dir: undefined } });
+    const { positional, flags } = parseFlags(ctx.args, { value: { products: undefined, dir: undefined }, bool: { line: undefined, module: undefined, metamodel: undefined } });
     const { session } = ctx;
     const target = positional[0];
+    const kinds = (['line', 'module', 'metamodel'] as const).filter((k) => flags[k]);
+    if (kinds.length > 1) return '✗ One of --line, --module or --metamodel, not more.';
+    const asked = kinds[0];
+    const packageArgs = ctx.args.filter((a) => a !== '--line' && a !== '--module' && a !== '--metamodel');
+    if (asked && !target) return `Usage: get <name> --${asked}`;
+    if (asked && asked !== 'line') return commandNamed(`${asked} clone`).run({ ...ctx, args: packageArgs });
+    if (asked === 'line') ctx = { ...ctx, args: packageArgs };
 
     // no name: update what is here (`get` inside a line or a package is what `git pull` is inside a repository)
     if (!target) {
       if (copiesToUpdate(session).length) return pull.run(ctx);
-      return [String(await commandNamed('line list').run({ ...ctx, args: [] })), '', 'Get one with: get <name>'].join('\n');
+      return [String(await commandNamed('ln list').run({ ...ctx, args: [] })), '', 'Get one with: get <name>'].join('\n');
     }
 
     // a place on the git host (gitlab:group/project, or its address): one of your lines on LINEA, else a module or a metamodel to change
@@ -235,16 +283,16 @@ const get: Command = {
         if (line) return get.run({ ...ctx, args: ctx.args.map((a) => (a === target ? line.name : a)) });
       }
       const location = /^(gitlab|github):/.test(target) ? target : `${gitProviderOf().kind === 'github' ? 'github' : 'gitlab'}:${place}`;
-      const packageArgs = ctx.args.map((a) => (a === target ? location : a));
+      const placeArgs = packageArgs.map((a) => (a === target ? location : a));
       try {
-        return await commandNamed('module clone').run({ ...ctx, args: packageArgs });
+        return await commandNamed('module clone').run({ ...ctx, args: placeArgs });
       } catch (e) {
         if (!/is not a module/.test((e as Error).message)) throw e;
         try {
-          return await commandNamed('metamodel clone').run({ ...ctx, args: packageArgs });
+          return await commandNamed('metamodel clone').run({ ...ctx, args: placeArgs });
         } catch (again) {
           if (!/topics are [^;]*\bspl\b/.test((again as Error).message)) throw again;
-          throw new Error(`${place} is the repository of a line, and none of your lines on LINEA is there${online(session) ? '' : ' (offline: LINEA was not asked)'}. line list shows yours; get <name> brings one.`);
+          throw new Error(`${place} is the repository of a line, and none of your lines on LINEA is there${online(session) ? '' : ' (offline: LINEA was not asked)'}. ln list shows yours; get <name> brings one.`);
         }
       }
     }
@@ -254,7 +302,16 @@ const get: Command = {
     const root = findContext(session.cwd ?? process.cwd()).workspace ?? workdirOf(session);
     const lineDir = flagString(flags, 'dir') ? resolvePath(flagString(flags, 'dir')!) : path.join(root, lineName);
     const hadIt = isRepo(lineDir) && Boolean(readOrigin(lineDir));
+    const simple = !target.includes(':') && !/^\d+$/.test(target);
+    if (simple && !asked) {
+      const local = namedHere(session, target).filter((f) => f.kind !== 'product');
+      if (local.length > 1) throw new Error(sameName(target, local.map((f) => f.kind)));
+    }
     if (hadIt && !online(session)) return String(await pull.run({ ...ctx, args: [], session: { ...session, cwd: lineDir } }));
+    if (!hadIt && simple && !asked) {
+      const kind = await packageNamed(ctx, target);
+      if (kind) return commandNamed(`${kind} clone`).run({ ...ctx, args: packageArgs });
+    }
     const cloned = String(await clone.run(ctx));
     if (!hadIt) return cloned;
     const pulled = String(await pull.run({ ...ctx, args: [], session: { ...session, cwd: lineDir } }));
@@ -285,7 +342,7 @@ const status: Command = {
       const here = findContext(session.cwd ?? process.cwd());
       if (here.line) return `${here.line.name} is only on this machine: it is not a git copy of anything yet. push uploads it to LINEA.`;
       if (here.package) return `${here.package.name} was made here: it is not a copy of the git host's. ${here.package.kind} publish puts it there.`;
-      return `No copies here. Get a line with: get <line>, or a module or metamodel with: module get <name>, metamodel get <name>   (looking in ${displayPath(here.workspace ?? workdirOf(session))})`;
+      return `No copies here. Get a line with: get <line>, or a module or metamodel with: get <name>   (looking in ${displayPath(here.workspace ?? workdirOf(session))})`;
     }
     const rows: { checkout: Copy; state: RepoState }[] = [];
     const lines: string[] = [];
@@ -321,7 +378,7 @@ const pull: Command = {
   usage: 'pull',
   run: async ({ session, setStatus }) => {
     const scope = copiesToUpdate(session);
-    if (!scope.length) return 'Nothing here to update. Get a line with: get <line>, or a module or metamodel with: module get <name>, metamodel get <name>';
+    if (!scope.length) return 'Nothing here to update. Get a line, a module or a metamodel with: get <name>';
     const out: string[] = [];
     let failed = false;
     let denied = false;
@@ -368,10 +425,50 @@ async function checkBeforePush(session: Session, c: Checkout): Promise<string | 
   }
 }
 
+type Pushed = Awaited<ReturnType<typeof pushCheckout>>;
+
+const saidOf = (name: string, result: Pushed, onHost: boolean): string => {
+  if (result.toDefault) return `✓ ${name}: pushed to ${result.branch}`;
+  if (!onHost) return `✓ ${name}: pushed ${result.branch} (no merge request: this copy was not made by clone)`;
+  if (result.changeRequest && 'url' in result.changeRequest) return `✓ ${name}: pushed ${result.branch} → ${result.changeRequest.url}`;
+  return `! ${name}: pushed ${result.branch}, but the merge request could not be opened (${result.changeRequest && 'error' in result.changeRequest ? result.changeRequest.error : 'unknown'}). Open it from the host.`;
+};
+
+async function pushPackage(ctx: Parameters<Command['run']>[0], pkg: { kind: 'module' | 'metamodel'; name: string; dir: string }, flags: Record<string, string | true>): Promise<string> {
+  const { session, setStatus } = ctx;
+  const origin = isRepo(pkg.dir) ? readOrigin(pkg.dir) : undefined;
+  if (!origin) return `${pkg.name} is only in your workspace: there is no repository of it to push to. ${pkg.kind} publish ${pkg.name} --to <group or owner> puts it on the git host.`;
+  if (!hasUnsent(repoState(pkg.dir))) return 'Nothing to push: no changes, and nothing committed that is not on the host.';
+  if (!flags['no-check']) {
+    setStatus(`checking ${pkg.name}…`);
+    const verdict = String(await commandNamed('check').run({ ...ctx, args: [pkg.name], session: { ...session, cwd: pkg.dir } }));
+    if (verdict.trimStart().startsWith('✗')) return [`✗ ${pkg.name}: not sent, it does not check out (--no-check sends it anyway):`, ...verdict.split('\n').slice(0, 12).map((l) => `    ${l}`)].join('\n');
+  }
+  const message = flagString(flags, 'message') ?? `Update ${pkg.name}`;
+  const settings = gitSettings();
+  let result: Pushed;
+  try {
+    setStatus(`sending ${pkg.name}…`);
+    result = await pushCheckout({
+      dir: pkg.dir,
+      message,
+      direct: Boolean(flags['direct']),
+      user: session.user?.username ?? 'me',
+      helper: helperCommand(),
+      onProgress: (said) => setStatus(`sending ${pkg.name}: ${said}`),
+      changeRequest: { provider: gitProviderOf(settings), token: settings.token },
+    });
+  } catch (e) {
+    return `✗ ${pkg.name}: ${explained(e, origin.webUrl ?? '').message}`;
+  }
+  return [saidOf(pkg.name, result, true), `  A version for the lines to use: ${pkg.kind} publish ${pkg.name} --bump patch${result.toDefault ? '' : ' (once it is merged)'}`].join('\n');
+}
+
 const push: Command = {
   name: 'push',
   summary: 'Check, commit and send your changes as a merge/pull request',
-  description: 'Check, commit and send your changes to LINEA as a merge/pull request (a line made here is uploaded first)',
+  description:
+    'Check, commit and send your changes as a merge/pull request: of the product you are in; of the line you are in and its products (a line made here is uploaded to LINEA first); of the module or metamodel you are in (to its repository on the git host); or at the workspace, of every line',
   usage: 'push [-m message] [--direct] [--no-check]',
   flags: ['-m message', '--message text (the same as -m)', '--direct', '--no-check'],
   run: async (ctx) => {
@@ -387,6 +484,8 @@ const push: Command = {
       }
       return link.run(ctx);
     }
+
+    if (here.package) return pushPackage(ctx, here.package, flags);
 
     const scope = checkoutsInScope(session);
     if (!scope.length) return 'No line checkouts here. Get one with: get <line>';
@@ -440,11 +539,7 @@ const push: Command = {
         continue;
       }
       sent++;
-
-      if (result.toDefault) out.push(`✓ ${c.name}: pushed to ${result.branch}`);
-      else if (!origin) out.push(`✓ ${c.name}: pushed ${result.branch} (no merge request: this copy was not made by clone)`);
-      else if (result.changeRequest && 'url' in result.changeRequest) out.push(`✓ ${c.name}: pushed ${result.branch} → ${result.changeRequest.url}`);
-      else out.push(`! ${c.name}: pushed ${result.branch}, but the merge request could not be opened (${result.changeRequest && 'error' in result.changeRequest ? result.changeRequest.error : 'unknown'}). Open it from the host.`);
+      out.push(saidOf(c.name, result, Boolean(origin)));
     }
     if (!sent && !failed) return ['Nothing to push: no changes, and nothing committed that is not on the host.', ...out].join('\n');
     return [failed ? '✗ Not everything was sent:' : '✓ Sent.', ...out].join('\n');
@@ -465,7 +560,7 @@ const link: Command = {
     const lineDir = folder.line?.dir;
     if (!lineDir) throw new Error('Run it inside the line you made here.');
     if (readOrigin(lineDir)) return `${path.basename(lineDir)} is already on LINEA (it was cloned from there): push sends changes.`;
-    if (isRepo(lineDir)) throw new Error(`${displayPath(lineDir)} is a git repository of its own: make the line on LINEA with line new <name> (signed in) and push it there with git.`);
+    if (isRepo(lineDir)) throw new Error(`${displayPath(lineDir)} is a git repository of its own: make the line on LINEA with ln new <name> (signed in) and push it there with git.`);
     const name = path.basename(lineDir);
 
     const kind = lineKind(lineDir);
@@ -480,7 +575,7 @@ const link: Command = {
     const local = Object.keys(packages).filter((m) => m.startsWith('file:'));
     if (local.length) {
       const what = kind === 'project' ? 'metamodel' : 'module';
-      throw new Error(`LINEA can only use ${what}s that are on the git host, and ${local.join(', ')} ${local.length === 1 ? 'is' : 'are'} only in your workspace: publish ${local.length === 1 ? 'it' : 'them'} first (${what} publish <name> --to <group or owner>) and use ${local.length === 1 ? 'its' : 'their'} gitlab:/github: location (line add <location>).`);
+      throw new Error(`LINEA can only use ${what}s that are on the git host, and ${local.join(', ')} ${local.length === 1 ? 'is' : 'are'} only in your workspace: publish ${local.length === 1 ? 'it' : 'them'} first (${what} publish <name> --to <group or owner>) and use ${local.length === 1 ? 'its' : 'their'} gitlab:/github: location (add <location>).`);
     }
     setStatus(`making ${name} on LINEA…`);
     const created = (await splalm.post('/api/lines', {

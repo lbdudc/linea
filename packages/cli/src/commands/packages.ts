@@ -11,8 +11,9 @@ import { displayPath, resolvePath } from '../core/workdir.js';
 import { modeOf, shortServer } from '../core/mode.js';
 import { localPackageDetail, remotePackageDetail } from '../core/details/package.js';
 import { commandNamed } from './lookup.js';
-import type { Command, CommandContext } from './types.js';
-import { requireLine, table, workdirOf } from './util.js';
+import type { Command } from './types.js';
+import { GRAPH_FLAGS, packageGraphView } from './graph.js';
+import { namedHere, requireLine, table, workdirOf } from './util.js';
 import { hasPackages, lineKind, plainLine, refreshComposedModel, resolvePackage } from './modules.js';
 import { changeLine } from './lineSync.js';
 
@@ -62,7 +63,7 @@ function commandsFor(kind: PackageKind): Command[] {
             ? `No ${plural}${search ? ` matching "${search}"` : ''} in the registry ${registry}. Add one with: registry add <location>`
             : `No ${plural}${search ? ` matching "${search}"` : ''} on ${hostLabel(settings.config.provider)} (a repository counts when it has the topic linea-${kind}).`;
         }
-        return [...table(found.map((p) => [p.name, p.unavailable ? 'unreachable' : p.latest ? `v${p.latest}` : 'unpublished'])), '', `${noun} show <name> for details  ·  ${noun} get <name> to change one`].join('\n');
+        return [...table(found.map((p) => [p.name, p.unavailable ? 'unreachable' : p.latest ? `v${p.latest}` : 'unpublished'])), '', `${noun} show <name> for details  ·  get <name> to change one`].join('\n');
       }
       const local = listLocalPackages(workdirOf(session)).filter((p) => p.kind === kind && matches(search, p.name, p.description));
       const rows = new Map<string, PackageRow>(local.map((p) => [p.name.toLowerCase(), { name: p.name, version: p.version, here: true }]));
@@ -100,7 +101,7 @@ function commandsFor(kind: PackageKind): Command[] {
       }
       const where = (r: PackageRow) => (r.here && r.remote ? `here + ${host}` : r.here ? 'here only' : `${host} only`);
       const version = (r: PackageRow) => (r.version ? `v${r.version}` : r.remote && /^\d/.test(r.remote) ? `v${r.remote}` : (r.remote ?? ''));
-      const hints = [`${noun} show <name> for details`, ...(all.some((r) => r.remote && !r.here) ? [`${noun} get <name> brings one`] : [])];
+      const hints = [`${noun} show <name> for details`, ...(all.some((r) => r.remote && !r.here) ? ['get <name> brings one'] : [])];
       return [...table(all.map((r) => [r.name, where(r), version(r)])), '', hints.join('  ·  '), ...(note ? [note] : [])].join('\n');
     },
   };
@@ -108,14 +109,16 @@ function commandsFor(kind: PackageKind): Command[] {
   const show: Command = {
     name: `${noun} show`,
     summary: `One ${noun}: its versions, what it requires${kind === 'module' ? ', what it offers' : ''} and who uses it`,
-    usage: `${noun} show <name|location> [--tab summary|requires|files|usedby]`,
-    flags: ['--tab summary|requires|files|usedby (the tab the window opens on)'],
-    run: async ({ args, session, data, detail }) => {
+    usage: `${noun} show <name|location> [--tab summary|requires|files|usedby|graph] [--tree] [--no-metamodels]`,
+    flags: ['--tab summary|requires|files|usedby|graph (the tab the window opens on; graph: what it requires and which lines use it, drawn)', ...GRAPH_FLAGS],
+    run: async (ctx) => {
+      const { args, session, data, detail } = ctx;
       const { positional: words, flags: given } = parseFlags(args, { value: { tab: undefined } });
       const tab = flagString(given, 'tab');
       const target = words[0] ?? findContext(session.cwd ?? process.cwd()).package?.name;
       if (!target) return `Usage: ${noun} show <name|location>`;
       if (LOCATION.test(target)) {
+        if (tab === 'graph') throw new Error(`The graph is of a ${noun} of your workspace: get ${target} first, then ${noun} show <name> --tab graph.`);
         const settings = gitSettings();
         const found = (await remotePackages({ settings, kind })).find((p) => p.location === target);
         if (!found) throw new Error(`No ${noun} at ${target} on the git host. See: ${noun} list --remote`);
@@ -125,6 +128,7 @@ function commandsFor(kind: PackageKind): Command[] {
       }
       const pkg = listLocalPackages(workdirOf(session)).find((p) => p.kind === kind && p.name === target);
       if (!pkg) throw new Error(`No ${noun} "${target}" in ${displayPath(workdirOf(session))}. See: ${noun} list`);
+      if (tab === 'graph') return packageGraphView(ctx, pkg);
       const manifest = JSON.parse(fs.readFileSync(path.join(pkg.dir, MANIFEST[kind]), 'utf8')) as { requires?: unknown; offers?: Record<string, string> };
       const requires = manifest.requires as { modules?: Record<string, string>; metamodels?: Record<string, string> } | Record<string, string> | undefined;
       const reqModules = kind === 'module' ? ((requires as { modules?: Record<string, string> })?.modules ?? {}) : {};
@@ -185,7 +189,7 @@ function commandsFor(kind: PackageKind): Command[] {
         } else manifest.requires = Object.fromEntries(needs.map((n) => [n.location, '*']));
         fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
       }
-      return `✓ Created ${kind} ${pkg.name} (v${pkg.version}) at ${displayPath(pkg.dir)}${needs.length ? `, needing ${needs.map((n) => n.word).join(', ')}` : ''}.\n  Edit it (open ${pkg.name}), check it (check ${pkg.name}), see what it needs (${noun} graph ${pkg.name}), ${kind === 'module' ? 'use it from a line (line add ' + pkg.name + '), ' : ''}publish it (${noun} publish ${pkg.name} --to <group or owner>).`;
+      return `✓ Created ${kind} ${pkg.name} (v${pkg.version}) at ${displayPath(pkg.dir)}${needs.length ? `, needing ${needs.map((n) => n.word).join(', ')}` : ''}.\n  Edit it (open ${pkg.name}), check it (check ${pkg.name}), see what it needs (${noun} show ${pkg.name} --tab graph), ${kind === 'module' ? 'use it from a line (add ' + pkg.name + '), ' : ''}publish it (${noun} publish ${pkg.name} --to <group or owner>).`;
     },
   };
 
@@ -202,7 +206,7 @@ function commandsFor(kind: PackageKind): Command[] {
       const pkg = listLocalPackages(workdir).find((p) => p.kind === kind && p.name === name);
       if (!pkg) throw new Error(`No ${noun} "${name}" in ${displayPath(workdir)}. See: ${noun} list`);
       const users = linesUsing(workdir, pkg);
-      if (users.length) return `✗ ${name} is used by ${users.join(', ')}: take it out of them first (line remove ${name}).`;
+      if (users.length) return `✗ ${name} is used by ${users.join(', ')}: take it out of them first (remove ${name}).`;
       if (!flags['yes']) return `✗ This deletes ${displayPath(pkg.dir)} from this machine and cannot be undone. Run it again with --yes: ${noun} delete ${name} --yes`;
       fs.rmSync(pkg.dir, { recursive: true, force: true });
       return `✓ Deleted ${kind} ${name} from this machine (the git host keeps its copy, if it was published).`;
@@ -212,7 +216,7 @@ function commandsFor(kind: PackageKind): Command[] {
   const clone: Command = {
     name: `${noun} clone`,
     hidden: true,
-    summary: `Get a ${noun} of the git host into your workspace, to change it: by name (looked for on the git host) or by location (what module get and metamodel get run)`,
+    summary: `Get a ${noun} of the git host into your workspace, to change it: by name (looked for on the git host) or by location (what get runs for a module or a metamodel)`,
     usage: `${noun} clone <name|gitlab:group/project|github:owner/repo> [--dir folder]`,
     flags: ['--dir folder'],
     run: async (ctx) => {
@@ -245,13 +249,6 @@ function commandsFor(kind: PackageKind): Command[] {
       if (got.status === 'present') return commandNamed('get').run({ ...ctx, args: [], session: { ...session, cwd: got.dir } });
       return `✓ ${kind} ${got.name} → ${displayPath(got.dir)}${got.publishRoot ? `\n  ${noun} publish puts it back under ${got.publishRoot}` : ''}\n  Edit it, then: check ${got.name}  ·  ${noun} publish ${got.name} --bump patch`;
     },
-  };
-
-  const check: Command = {
-    name: `${noun} check`,
-    summary: `Check a ${noun} of your workspace on its own`,
-    usage: `${noun} check [name]`,
-    run: (ctx: CommandContext) => commandNamed('check').run(ctx),
   };
 
   const publish: Command = {
@@ -311,11 +308,11 @@ function commandsFor(kind: PackageKind): Command[] {
       const version = bump && dryRun ? `${pkg.version} → ${next}` : p.version;
       if (p.status === 'dry-run') return `… would publish ${kind} ${name} v${version} → ${p.path}\nDry run: nothing was written.`;
       if (p.status === 'already-published') return `· ${kind} ${name} v${p.version} is already published: raise the version (--bump patch) to publish a new one.`;
-      return `✓ Published ${kind} ${name} v${p.version} → ${p.path}\n  Use it: line add ${settings.config.provider}:${p.path}`;
+      return `✓ Published ${kind} ${name} v${p.version} → ${p.path}\n  Use it: add ${settings.config.provider}:${p.path}`;
     },
   };
 
-  return [list, show, create, del, clone, check, publish];
+  return [list, show, create, del, clone, publish];
 }
 
 function describeRemote(p: PackageSummary): string {
@@ -328,13 +325,13 @@ function describeRemote(p: PackageSummary): string {
   ].join('\n');
 }
 
-// ---------------------------------------------------------------- line update, product features
+// ---------------------------------------------------------------- update, product features
 
 const splUpdate: Command = {
-  name: 'line update',
+  name: 'update',
   summary: 'Take the newest versions the line allows and pin them',
   description: 'Take the newest versions the line’s ranges allow for its modules, and pin them. On a line that is on LINEA too, signed in, it changes it there as well',
-  usage: 'line update [module]',
+  usage: 'update [module]',
   run: async ({ args, session, data }) => {
     const lineDir = requireLine(session);
     if (!hasPackages(lineDir)) throw plainLine(lineDir, ' to update');
@@ -388,4 +385,26 @@ const productFeatures: Command = {
   },
 };
 
-export const packageCommands: Command[] = [...commandsFor('module'), ...commandsFor('metamodel'), splUpdate, productFeatures];
+const publishNamed: Command = {
+  name: 'publish',
+  summary: 'Check a module or metamodel and publish its version to the git host',
+  description: 'Publish the module or metamodel you are in, or the one you name; --all publishes every module and metamodel of the workspace. When a module and a metamodel share the name, it says so: module publish or metamodel publish say which',
+  usage: 'publish [name] [--all] [--bump patch|minor|major] [--to group-or-owner] [--dry-run] [--no-check]',
+  flags: ['--all (every module and metamodel of your workspace, as they are)', '--bump patch|minor|major', '--to group-or-owner (GitLab: a group that exists; GitHub: the owner)', '--dry-run (say what would be published)', '--no-check'],
+  examples: ['publish', 'publish auth --bump minor --to my-group', 'publish --all --to my-group --dry-run'],
+  run: async (ctx) => {
+    if (ctx.args.includes('--all')) return [String(await commandNamed('module publish').run(ctx)), String(await commandNamed('metamodel publish').run(ctx))].join('\n');
+    const name = parseFlags(ctx.args, { value: { bump: undefined, to: undefined } }).positional[0];
+    const here = findContext(ctx.session.cwd ?? process.cwd()).package;
+    if (!name) {
+      if (here) return commandNamed(`${here.kind} publish`).run(ctx);
+      return 'Usage: publish <name> | --all [--bump patch|minor|major] [--to group-or-owner]   (or run it inside the module or metamodel)';
+    }
+    const found = namedHere(ctx.session, name).filter((f) => f.kind === 'module' || f.kind === 'metamodel').map((f) => f.kind);
+    if (!found.length) throw new Error(`No module or metamodel called "${name}" in your workspace. See: module list · metamodel list`);
+    if (found.length > 1) throw new Error(`"${name}" is the name of a module and of a metamodel: say which with module publish ${name} or metamodel publish ${name}.`);
+    return commandNamed(`${found[0]} publish`).run(ctx);
+  },
+};
+
+export const packageCommands: Command[] = [...commandsFor('module'), ...commandsFor('metamodel'), splUpdate, productFeatures, publishNamed];

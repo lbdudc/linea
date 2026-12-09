@@ -67,7 +67,7 @@ export const run = async (session: Session, name: string, ...args: string[]): Pr
 
 /** A classic line made here: the session is in it afterwards. Returns its folder. */
 export async function newPlainLine(session: Session, name: string): Promise<string> {
-  await run(session, 'line new', name, '--kind', 'plain', '--local');
+  await run(session, 'ln new', name, '--kind', 'plain', '--local');
   return session.cwd!;
 }
 

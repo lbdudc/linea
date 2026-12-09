@@ -19,7 +19,7 @@ import { hostLocationOf, readOrigin } from '../core/gitops.js';
 import { gitSettings, hostLabel, localCopyOf, remotePackages } from '../core/git.js';
 import type { PackageKind, PackageSummary } from '@lbdudc/linea-git';
 import type { Command, Session } from './types.js';
-import { requireLine, resolveProductName, workdirOf } from './util.js';
+import { refuseSameName, requireLine, resolveProductName, workdirOf } from './util.js';
 import { changeLine } from './lineSync.js';
 
 /**
@@ -41,7 +41,7 @@ export const KIND_LABEL: Record<SplKind, string> = { plain: 'plain', project: 'p
 export const hasPackages = (lineDir: string): boolean => lineKind(lineDir) !== 'plain';
 
 export const plainLine = (lineDir: string, what: string): Error =>
-  new Error(`${path.basename(lineDir)} is a plain line: it has no modules or metamodels${what}. Make a project (line new <name> --project) or one made of modules (line new <name>).`);
+  new Error(`${path.basename(lineDir)} is a plain line: it has no modules or metamodels${what}. Make a project (ln new <name> --project) or one made of modules (ln new <name>).`);
 
 const requireLineWithPackages = (session: Session): string => {
   const lineDir = requireLine(session);
@@ -186,7 +186,7 @@ export function createModularLineHere(session: Session, name: string, updateSess
   const line = createLineHere(session, name, 'modular');
   updateSession({ cwd: line.dir });
   if (session.interactive) process.chdir(line.dir);
-  return `✓ Created ${line.name} at ${displayPath(line.dir)}. ${nextIn(session, line.dir, 'line add <module>, product new <name>')}`;
+  return `✓ Created ${line.name} at ${displayPath(line.dir)}. ${nextIn(session, line.dir, 'add <module>, product new <name>')}`;
 }
 
 /** A classic line (its own platform: a feature model and nothing else; the data model, the sensors and the rest are metamodels of modules), here. */
@@ -202,25 +202,25 @@ export function createProjectLineHere(session: Session, name: string, updateSess
   const line = createLineHere(session, name, 'project');
   updateSession({ cwd: line.dir });
   if (session.interactive) process.chdir(line.dir);
-  return `✓ Created ${line.name} (a project) at ${displayPath(line.dir)}. ${nextIn(session, line.dir, 'line add <metamodel>, product new <name>')}`;
+  return `✓ Created ${line.name} (a project) at ${displayPath(line.dir)}. ${nextIn(session, line.dir, 'add <metamodel>, product new <name>')}`;
 }
 
-/** The metamodels of a project: the ones it names, and everything they bring in. (What `line show` adds to a project.) */
+/** The metamodels of a project: the ones it names, and everything they bring in. (What `ln show` adds to a project.) */
 export async function describeMetamodels(session: Session): Promise<string> {
   const lineDir = requireLine(session);
   const direct = Object.entries(projectMetamodels(lineDir));
-  if (!direct.length) return 'No metamodels yet (besides the feature model). Add one with: line add <metamodel> [range]   (metamodel list shows those of your git host too)';
+  if (!direct.length) return 'No metamodels yet (besides the feature model). Add one with: add <metamodel> [range]   (metamodel list shows those of your git host too)';
   const view = await getLocalLineModules(workdirOf(session), lineDir);
   const rows = view.packages.map((p) => `  metamodel  ${p.name}  v${p.version}  ← ${p.requiredBy.map((r) => r.replace(/^file:/, '')).join(', ')}`);
   return ['Direct metamodels:', ...direct.map(([location, range]) => `  ${location.replace(/^file:metamodels\//, '')}  ${range}`), '', 'Resolved (dependencies first):', ...rows].join('\n');
 }
 
-/** The modules of a modular line: the ones it names, and everything they bring in. (What `line show` adds to a line made of modules.) */
+/** The modules of a modular line: the ones it names, and everything they bring in. (What `ln show` adds to a line made of modules.) */
 export async function describeModules(session: Session): Promise<string> {
   const lineDir = requireLine(session);
   const view = await getLocalLineModules(workdirOf(session), lineDir);
   const direct = Object.entries(view.modules);
-  if (!direct.length) return 'No modules yet. Add one with: line add <module> [range]   (module list shows those of your git host too)';
+  if (!direct.length) return 'No modules yet. Add one with: add <module> [range]   (module list shows those of your git host too)';
   const rows = view.packages.map(
     (p) => `  ${p.kind === 'module' ? 'module   ' : 'metamodel'}  ${p.name}  v${p.version}  ← ${p.requiredBy.map((r) => r.replace(/^file:/, '')).join(', ')}`,
   );
@@ -230,7 +230,7 @@ export async function describeModules(session: Session): Promise<string> {
 /** A package named by where it is: `gitlab:group/project`, `github:owner/repo` or `file:modules/x`. */
 const LOCATION = /^(gitlab|github|file):/;
 
-/** The packages of the git host, asked once per kind for a while: `line new` adds several in a row. */
+/** The packages of the git host, asked once per kind for a while: `ln new` adds several in a row. */
 const hostPackages = new Map<PackageKind, { at: number; found: Promise<PackageSummary[]> }>();
 let listOnHost = (kind: PackageKind): Promise<PackageSummary[]> => remotePackages({ settings: gitSettings(), kind });
 function packagesOnHost(kind: PackageKind): Promise<PackageSummary[]> {
@@ -262,7 +262,7 @@ export interface ResolvedPackage {
 class AmbiguousName extends Error {}
 
 /**
- * What a name given to `line add` / `line new` is. A location is taken as it is. A bare name is looked for on the git host first (GitLab or
+ * What a name given to `add` / `ln new` is. A location is taken as it is. A bare name is looked for on the git host first (GitLab or
  * GitHub: the one the CLI is set up for), because only those can go to LINEA with `push`, and in the workspace when the host does not have
  * it. `workspace` takes the copy of the workspace (one being worked on); `hostOnly` does not look there (a line made on LINEA);
  * `unpublished` takes a package of the host that has no version yet too (to clone it and work on it, not to use it).
@@ -345,25 +345,25 @@ export async function resolvePackage(
   );
 }
 
-/** The entry of spl.json that a name given to `line remove` means: its location, or the one whose last part is that name. */
+/** The entry of spl.json that a name given to `remove` means: its location, or the one whose last part is that name. */
 function entryNamed(session: Session, lineDir: string, entries: Record<string, string>, name: string): string {
   if (name in entries) return name;
   const last = (location: string) => location.replace(/\/+$/, '').split(/[/:]/).pop() ?? location;
   const found = Object.keys(entries).filter((location) => last(location).toLowerCase() === name.toLowerCase());
-  if (found.length > 1) throw new Error(`"${name}" could be ${found.join(' or ')}: say which with its location. See: line show`);
+  if (found.length > 1) throw new Error(`"${name}" could be ${found.join(' or ')}: say which with its location. See: ln show`);
   if (found[0]) return found[0];
   const isLine = listLocalLines(workdirOf(session)).some((l) => l.name.toLowerCase() === name.toLowerCase());
-  throw new Error(`${path.basename(lineDir)} does not use "${name}" directly. See: line show${isLine ? `
-  ${name} is a line: to delete it from this machine, line delete ${name} --yes` : ''}`);
+  throw new Error(`${path.basename(lineDir)} does not use "${name}" directly. See: ln show${isLine ? `
+  ${name} is a line: to delete it from this machine, ln delete ${name} --yes` : ''}`);
 }
 
-/** What `line add` of what a line has already says, instead of adding it again. */
+/** What `add` of what a line has already says, instead of adding it again. */
 const alreadyIn = (lineDir: string, pkg: ResolvedPackage, current: Record<string, string>): string | undefined =>
-  current[pkg.location] === pkg.range ? `· ${pkg.label} is already in ${path.basename(lineDir)} (${pkg.location} ${pkg.range}). line update takes newer versions; line add ${pkg.label} <range> changes its range.` : undefined;
+  current[pkg.location] === pkg.range ? `· ${pkg.label} is already in ${path.basename(lineDir)} (${pkg.location} ${pkg.range}). update takes newer versions; add ${pkg.label} <range> changes its range.` : undefined;
 
 const withNote = (text: string, pkg: ResolvedPackage): string => [text, ...(pkg.note ? [pkg.note] : [])].join('\n');
 
-/** `line add` in a project: a metamodel (by name, found on the git host or in the workspace, or by its location). */
+/** `add` in a project: a metamodel (by name, found on the git host or in the workspace, or by its location). */
 async function addMetamodel(session: Session, lineDir: string, name: string, opts: { range?: string; workspace?: boolean }): Promise<string> {
   if (name === 'featuremodel' || isFeatureMetamodel(name)) return 'Every line already has the feature metamodel: there is nothing to add.';
   const pkg = await resolvePackage(session, 'metamodel', name, opts);
@@ -380,7 +380,7 @@ async function addMetamodel(session: Session, lineDir: string, name: string, opt
   }
 }
 
-/** `line remove` in a project: one of the metamodels it names. */
+/** `remove` in a project: one of the metamodels it names. */
 async function removeMetamodel(session: Session, lineDir: string, name: string): Promise<string> {
   if (name === 'featuremodel' || isFeatureMetamodel(name)) throw new Error('The feature metamodel is part of every line: it cannot be removed.');
   const current = projectMetamodels(lineDir);
@@ -395,15 +395,15 @@ async function removeMetamodel(session: Session, lineDir: string, name: string):
 }
 
 const addmodule: Command = {
-  name: 'line add',
+  name: 'add',
   summary: 'Add a module (or a metamodel to a project); what it needs comes with it',
   description: 'Add a module to a line made of modules, or a metamodel to a project: by name (looked for on the git host, then in your workspace; --workspace takes your copy) or by location (gitlab:… / github:…); what it needs comes with it. On a line that is on LINEA too, signed in, it changes it there as well',
-  usage: 'line add <module|metamodel> [range] [--workspace]',
+  usage: 'add <module|metamodel> [range] [--workspace]',
   flags: ['--workspace (take the copy of your workspace, not the one of the git host)'],
   run: async ({ args, session }) => {
     const workspace = args.includes('--workspace');
     const [name, range] = args.filter((a) => a !== '--workspace');
-    if (!name) return 'Usage: line add <module|metamodel> [range] [--workspace]';
+    if (!name) return 'Usage: add <module|metamodel> [range] [--workspace]';
     const opts = { workspace, ...(range ? { range } : {}) };
     const here = requireLine(session);
     if (lineKind(here) === 'project') return changeLine(session, here, 'project', () => addMetamodel(session, here, name, opts));
@@ -427,13 +427,13 @@ const addmodule: Command = {
 };
 
 const rmmodule: Command = {
-  name: 'line remove',
+  name: 'remove',
   summary: 'Remove a module (or a metamodel from a project)',
   description: 'Remove a module from a line made of modules, or a metamodel from a project, by name or by location. On a line that is on LINEA too, signed in, it changes it there as well',
-  usage: 'line remove <module|metamodel>',
+  usage: 'remove <module|metamodel>',
   run: async ({ args, session }) => {
     const name = args[0];
-    if (!name) return 'Usage: line remove <module|metamodel>';
+    if (!name) return 'Usage: remove <module|metamodel>';
     const here = requireLine(session);
     if (lineKind(here) === 'project') return changeLine(session, here, 'project', () => removeMetamodel(session, here, name));
     if (lineKind(here) === 'plain') throw plainLine(here, ' to remove');
@@ -464,6 +464,7 @@ const check: Command = {
     const workdir = workdirOf(session);
     const folder = findContext(session.cwd ?? process.cwd());
     const target = args.find((a) => !a.startsWith('-'));
+    if (target) refuseSameName(session, target, 'check');
     const lineDir = folder.line?.dir;
     const isProduct = Boolean(target && lineDir && listLocalProducts(lineDir).some((p) => p.name === target));
 

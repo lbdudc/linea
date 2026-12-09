@@ -11,7 +11,7 @@ export const SIDEBAR_MAX_WIDTH = 60;
 /** the panel needs room: below this the window is all conversation */
 export const SIDEBAR_MIN_COLUMNS = 110;
 
-/** The colours `line list` gives to where a thing is: both green, here only amber, LINEA only blue. Not signed in, nothing is told apart. */
+/** The colours `ln list` gives to where a thing is: both green, here only amber, LINEA only blue. Not signed in, nothing is told apart. */
 export const whereColor = (where: Where, signedIn: boolean): string =>
   !signedIn ? theme.muted : where === 'both' ? theme.success : where === 'here' ? theme.warn : theme.info;
 
@@ -113,7 +113,7 @@ function Group(props: {
 }
 
 /**
- * The left panel: where the things are. Each is in the colour of where it is, the way `line list` tells: here and on LINEA, only
+ * The left panel: where the things are. Each is in the colour of where it is, the way `ln list` tells: here and on LINEA, only
  * here, only on LINEA. The line you are in is marked and its products hang under it. A click selects a thing: it goes there if it
  * is here, and its code is shown if it is only on LINEA.
  */

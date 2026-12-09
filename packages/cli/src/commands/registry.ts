@@ -14,9 +14,7 @@ import { packageCommands } from './packages.js';
 import { catalogCommands } from './catalog.js';
 import { workflowCommands } from './workflow.js';
 import { openCommands } from './open.js';
-import { graphCommands } from './graph.js';
 import { viewCommands } from './view.js';
-import { nounCommands } from './nouns.js';
 import { systemCommands } from './system.js';
 import { setupCommands } from './setup.js';
 import { setLookup } from './lookup.js';
@@ -36,7 +34,6 @@ const commands: Command[] = [
   ...fmCommands,
   ...productCommands,
   ...packageCommands,
-  ...graphCommands,
   ...catalogCommands,
   ...openCommands,
   ...viewCommands,
@@ -44,15 +41,12 @@ const commands: Command[] = [
   ...serverCommands,
 ];
 
-// the same verbs for every noun (line check, product open, module get…): forwards to the bare ones
-commands.push(...nounCommands(commands));
-
-// what each command takes as its first word, for completion (Tab after `line show ` lists your lines)
+// what each command takes as its first word, for completion (Tab after `ln show ` lists your lines)
 const ARGS: Record<string, Command['arg'] | null> = {
-  'line show': 'line', 'line delete': 'line', 'line graph': 'line', 'line open': 'line', 'line check': null,
-  'line add': 'module+', 'line remove': 'splmodule', 'line update': 'splmodule',
-  'module show': 'module', 'module delete': 'module', 'module check': 'module', 'module graph': 'module', 'module open': 'module', 'module publish': 'module', 'module get': 'hostmodule',
-  'metamodel show': 'metamodel', 'metamodel delete': 'metamodel', 'metamodel check': 'metamodel', 'metamodel graph': 'metamodel', 'metamodel open': 'metamodel', 'metamodel publish': 'metamodel', 'metamodel get': 'hostmetamodel',
+  'ln show': 'line', 'ln delete': 'line',
+  'add': 'module+', 'remove': 'splmodule', 'update': 'splmodule',
+  'module show': 'module', 'module delete': 'module', 'module publish': 'module',
+  'metamodel show': 'metamodel', 'metamodel delete': 'metamodel', 'metamodel publish': 'metamodel',
   open: 'target', help: 'command', 'product show': 'product',
 };
 const CHOICES: Record<string, string[]> = {
@@ -97,7 +91,7 @@ export function visibleCommands(): Command[] {
   return commands.filter((c) => !c.hidden);
 }
 
-/** The nouns commands are grouped under: `line list`, `product show`… */
+/** The nouns commands are grouped under: `ln list`, `product show`… */
 export const NOUNS = [...new Set(commands.filter((c) => c.name.includes(' ') && !c.hidden).map((c) => c.name.split(' ')[0]!))];
 
 /**
@@ -105,7 +99,8 @@ export const NOUNS = [...new Set(commands.filter((c) => c.name.includes(' ') && 
  * but typing the old name only says where it went.
  */
 export const RENAMED: Record<string, string> = {
-  spl: 'line   (line list, line new, line show…)',
+  spl: 'ln   (ln list, ln new, ln show…)',
+  line: 'ln   (ln list, ln new, ln show…)',
   server: 'config server <url>',
   browse: 'open --web   (or open --repo for the git host)',
   www: 'open --web',
@@ -119,7 +114,6 @@ export const RENAMED: Record<string, string> = {
   term: 'open --terminal',
   copy: 'open --path',
   path: 'open --path',
-  publish: 'module publish --all --to <group or owner>',
   'fm metric': 'fm analyze --metric <name>',
   'fm edit': 'open fm',
   clone: 'get <line>',
@@ -130,12 +124,34 @@ export const RENAMED: Record<string, string> = {
   offline: 'mode offline',
   me: 'whoami',
   account: 'whoami',
-  'line modules': 'line show',
+  'line modules': 'ln show',
   'product models': 'product show',
   'product conflicts': 'product show',
   'product update': 'product features',
-  'module clone': 'module get <name|gitlab:group/project>',
-  'metamodel clone': 'metamodel get <name|github:owner/repo>',
+  'module clone': 'get <name|gitlab:group/project>',
+  'metamodel clone': 'get <name|github:owner/repo>',
+  'ln check': 'check',
+  'ln open': 'open',
+  'ln get': 'get',
+  'ln push': 'push',
+  'ln status': 'status',
+  'product check': 'check',
+  'product open': 'open',
+  'product generate': 'generate',
+  'product push': 'push',
+  'product status': 'status',
+  'module open': 'open',
+  'metamodel open': 'open',
+  'module get': 'get <name>   (--module if a line or a metamodel has the same name)',
+  'metamodel get': 'get <name>   (--metamodel if a line or a module has the same name)',
+  'module check': 'check <name>',
+  'metamodel check': 'check <name>',
+  'ln add': 'add',
+  'ln remove': 'remove',
+  'ln update': 'update',
+  'ln graph': 'ln show --tab graph',
+  'module graph': 'module show <name> --tab graph',
+  'metamodel graph': 'metamodel show <name> --tab graph',
   reconcile: 'admin reconcile <spls|products>',
   namespaces: 'admin namespaces',
 };
@@ -149,7 +165,7 @@ export type Resolved =
 const typeable = (): Command[] => commands.filter((c) => !c.hidden);
 
 /**
- * The command a line of words means: the longest name wins (`line list` before `spl`). A noun alone gives its verbs; a word that is
+ * The command a line of words means: the longest name wins (`ln list` before `spl`). A noun alone gives its verbs; a word that is
  * not a command gives where it went (`RENAMED`) or the nearest names.
  */
 export function resolveCommand(tokens: readonly string[]): Resolved {

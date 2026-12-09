@@ -67,7 +67,7 @@ export async function execute(opts: {
   /** gives the command up (see `cancellable`) */
   signal?: AbortSignal;
 }): Promise<Outcome> {
-  // `/line list`, `line list` and `linea line list` are the same thing
+  // `/ln list`, `ln list` and `linea ln list` are the same thing
   const [first = '', ...others] = opts.tokens;
   const { rest: all, json, offline } = splitGlobals(first.startsWith('/') ? [first.slice(1), ...others].filter(Boolean) : opts.tokens);
   const session: Session = { ...opts.session, ...(json ? { json } : {}), ...(offline ? { mode: 'offline', modeOverride: true } : {}) };
@@ -107,7 +107,7 @@ export async function execute(opts: {
       data = v;
     },
   };
-  // a command that changes the session (cd, line new) changes the one it was given too, so the rest of the line sees it
+  // a command that changes the session (cd, ln new) changes the one it was given too, so the rest of the line sees it
   const update = opts.hooks.updateSession;
   ctx.updateSession = (patch) => {
     ctx.session = { ...ctx.session, ...patch };

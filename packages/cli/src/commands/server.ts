@@ -12,7 +12,7 @@ const namespaces: Command = {
   run: async () => {
     const all = (await splalm.get('/api/lines/namespaces')) as SplalmNamespace[];
     if (!all.length) return 'No groups available: the next line will get a new top-level group.';
-    return ['Where a line can be made (use the id with: line new <name> --namespace <id>):', ...all.map((n) => `  ${String(n.id).padEnd(24)} ${n.fullPath}`)].join('\n');
+    return ['Where a line can be made (use the id with: ln new <name> --namespace <id>):', ...all.map((n) => `  ${String(n.id).padEnd(24)} ${n.fullPath}`)].join('\n');
   },
 };
 

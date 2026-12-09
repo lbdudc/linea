@@ -9,7 +9,7 @@ import { createLocalPackage } from '../src/core/workspace.js';
 import { getCommand } from '../src/commands/registry.js';
 import { makeCtx } from './helpers.js';
 
-// `line add gismodel`: a name is looked for on the git host first (only those can go to LINEA), then in the workspace; a location is
+// `add gismodel`: a name is looked for on the git host first (only those can go to LINEA), then in the workspace; a location is
 // taken as it is. The host is GitLab or GitHub, whichever the CLI is set up for.
 
 const ENV = ['LINEA_HOME', 'GIT_PROVIDER', 'GITLAB_HOSTNAME', 'GITLAB_TOKEN', 'GITHUB_TOKEN', 'LINEA_GIT_TOKEN'];
@@ -106,7 +106,7 @@ describe('a package given by name', () => {
   });
 });
 
-describe('module get / metamodel get by name', () => {
+describe('get with the name of a module or a metamodel', () => {
   it('finds it on the host, even with no version published yet (it is cloned to work on it); one of the workspace is not cloned again', async () => {
     host(pkg('module', 'gitlab:linea/modules/draft', null));
     expect((await resolvePackage(session(), 'module', 'draft', { hostOnly: true, unpublished: true })).location).toBe('gitlab:linea/modules/draft');
@@ -114,7 +114,7 @@ describe('module get / metamodel get by name', () => {
     await expect(resolvePackage(session(), 'module', 'draft')).rejects.toThrow(/no version published to use yet/);
 
     createLocalPackage({ workdir, kind: 'module', name: 'mine' });
-    const said = String(await getCommand('module get')!.run(makeCtx(session(), ['mine'])));
+    const said = String(await getCommand('get')!.run(makeCtx(session(), ['mine'])));
     expect(said).toMatch(/· mine is already in your workspace .*: it was made here, so there is nothing to update it from/);
     // (the host was asked once, for draft: its answer is kept a while, and cloning mine did not ask it)
     expect(asked).toEqual(['module']);
@@ -122,7 +122,18 @@ describe('module get / metamodel get by name', () => {
 
   it('says what is wrong with a name the host does not have, without cloning anything', async () => {
     host();
-    await expect(getCommand('metamodel get')!.run(makeCtx(session(), ['ghost']))).rejects.toThrow(/No metamodel "ghost" on GitLab\. See: metamodel list --remote/);
+    await expect(getCommand('get')!.run(makeCtx(session(), ['ghost', '--metamodel']))).rejects.toThrow(/No metamodel "ghost" on GitLab\. See: metamodel list --remote/);
+    await expect(getCommand('get')!.run(makeCtx(session(), ['ghost']))).rejects.toThrow(/"ghost" is not a module or a metamodel of your workspace or of the git host\. As a line: get <line> needs the LINEA server/);
+  });
+
+  it('asks which when a module and a metamodel have the same name, and --module or --metamodel says it', async () => {
+    host();
+    createLocalPackage({ workdir, kind: 'module', name: 'shared' });
+    createLocalPackage({ workdir, kind: 'metamodel', name: 'shared' });
+    await expect(getCommand('get')!.run(makeCtx(session(), ['shared']))).rejects.toThrow(/"shared" is the name of a module and of a metamodel: say which with get shared --module or get shared --metamodel/);
+    expect(String(await getCommand('get')!.run(makeCtx(session(), ['shared', '--metamodel'])))).toMatch(/· shared is already in your workspace .*metamodels.*: it was made here/);
+    expect(String(await getCommand('get')!.run(makeCtx(session(), ['shared', '--module', '--metamodel'])))).toBe('✗ One of --line, --module or --metamodel, not more.');
+    expect(asked).toEqual([]);
   });
 });
 

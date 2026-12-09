@@ -84,7 +84,7 @@ export interface CommandContext {
   dialog?: (view: DialogView | null) => void;
   /** the window only: a thing with tabs (a line, a module, a graph to pick a node from); null closes it */
   detail?: (view: DetailView | null) => void;
-  /** the window only: the guided way to make a line, a module or a metamodel (`line new` with no name) */
+  /** the window only: the guided way to make a line, a module or a metamodel (`ln new` with no name) */
   wizard?: (mode: 'spl' | 'module' | 'metamodel' | 'product') => void;
   /** the window only: show a file in the code panel, at a line */
   showFile?: (file: string, line?: number) => void;
@@ -117,7 +117,7 @@ export interface Command {
   /** it cannot be typed and is not listed: other commands run it (`open --web` runs `browse`) */
   hidden?: boolean;
   /** what its argument is, for completion: a product of the line you are in, a line (of LINEA or here), a place `cd` goes to, a file */
-  arg?: 'product' | 'spl' | 'place' | 'file' | 'line' | 'module' | 'metamodel' | 'target' | 'module+' | 'splmodule' | 'hostmodule' | 'hostmetamodel' | 'command';
+  arg?: 'product' | 'spl' | 'place' | 'file' | 'line' | 'module' | 'metamodel' | 'target' | 'module+' | 'splmodule' | 'command';
   /** the few words its first argument can be (`mode server|offline`): offered when it is typed */
   choices?: string[];
   /**

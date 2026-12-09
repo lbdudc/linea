@@ -168,11 +168,11 @@ describe('linea open', () => {
 
   it('show says what the folded-in commands said: the modules of a line, the models of a product', async () => {
     await workspace();
-    const spl = await sh('line', 'show');
+    const spl = await sh('ln', 'show');
     expect(spl.out).toMatch(/Line: gis \(made of modules\)/);
     expect(spl.out).toMatch(/Direct modules:\s+draw/);
     expect(spl.out).toMatch(/Resolved \(dependencies first\):/);
-    expect((await sh('line', 'modules')).err).toMatch(/is now: line show/); // the old name says where it went
+    expect((await sh('line', 'modules')).err).toMatch(/is now: ln show/); // the old name says where it went
 
     const product = await sh('product', 'show', 'shop');
     expect(product.out).toMatch(/Product: shop/);

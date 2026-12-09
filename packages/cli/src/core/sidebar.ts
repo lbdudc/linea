@@ -10,7 +10,7 @@ import { listLocalLines, listLocalPackages, listLocalProducts, localProductDir }
  * changed or waiting is told by the footer and `status`.
  */
 
-/** Where a thing is, the way `line list` says it: `here + LINEA`, `here only`, `LINEA only`. */
+/** Where a thing is, the way `ln list` says it: `here + LINEA`, `here only`, `LINEA only`. */
 export type Where = 'both' | 'here' | 'remote';
 
 export interface SidebarEntry {

@@ -30,7 +30,7 @@ const LOCATION = /^(gitlab|github):/;
 import { modeOf, online, shortServer } from '../core/mode.js';
 export { online };
 
-// ---------------------------------------------------------------- line list
+// ---------------------------------------------------------------- ln list
 
 interface Row {
   name: string;
@@ -39,11 +39,11 @@ interface Row {
 }
 
 const splList: Command = {
-  name: 'line list',
+  name: 'ln list',
   where: 'both',
   worksHere: true,
   summary: 'Your lines: the ones on this machine and the ones on LINEA, side by side',
-  usage: 'line list [--local]',
+  usage: 'ln list [--local]',
   flags: ['--local'],
   run: async ({ session, data }) => {
     const rows = new Map<string, Row>();
@@ -75,7 +75,7 @@ const splList: Command = {
 
     const all = [...rows.values()].sort((a, b) => a.name.localeCompare(b.name));
     data?.(all);
-    if (!all.length) return ['No lines yet.', 'Make one with: line new <name>', ...(note ? [note] : [])].join('\n');
+    if (!all.length) return ['No lines yet.', 'Make one with: ln new <name>', ...(note ? [note] : [])].join('\n');
     const where = (r: Row) => (r.here && r.linea ? 'here + LINEA' : r.here ? 'here only' : 'LINEA only');
     const hints = [
       ...(all.some((r) => r.linea && !r.here) ? ['get <name> brings one'] : []),
@@ -90,20 +90,20 @@ const splList: Command = {
   },
 };
 
-// ---------------------------------------------------------------- line new
+// ---------------------------------------------------------------- ln new
 
 const KINDS: SplKind[] = ['modular', 'project', 'plain'];
 
 const splNew: Command = {
-  name: 'line new',
+  name: 'ln new',
   where: 'both',
   worksHere: true,
   summary: 'Create a line: modular, project or plain',
   description:
     'Three kinds, as in the web interface: modular (made of modules: the default), project (a feature model plus the metamodels you choose) and plain (a feature model alone). ' +
     'A module or metamodel is named by its location (gitlab:… / github:…) or by its name, looked for on the git host and then in your workspace. ' +
-    'Signed in, it is made on LINEA and comes to your folder; offline it is made here. In the window, `line new` alone guides you.',
-  usage: 'line new [name] [--kind modular|project|plain] [--project] [--plain] [--modules a,b] [--metamodels a,b] [--desc text] [--namespace id|group/path]',
+    'Signed in, it is made on LINEA and comes to your folder; offline it is made here. In the window, `ln new` alone guides you.',
+  usage: 'ln new [name] [--kind modular|project|plain] [--project] [--plain] [--modules a,b] [--metamodels a,b] [--desc text] [--namespace id|group/path]',
   flags: [
     '--kind modular|project|plain (what it is made of)',
     '--project (the same as --kind project)',
@@ -114,7 +114,7 @@ const splNew: Command = {
     '--namespace id|group/path (the group it is made under, on LINEA)',
     '--version x.y.z',
   ],
-  examples: ['line new gis', 'line new gis --modules auth,gitlab:acme/maps', 'line new sensors --project --metamodels datamodel,sensor', 'line new demo --plain --offline'],
+  examples: ['ln new gis', 'ln new gis --modules auth,gitlab:acme/maps', 'ln new sensors --project --metamodels datamodel,sensor', 'ln new demo --plain --offline'],
   run: async (ctx) => {
     const { session } = ctx;
     const { positional, flags } = parseFlags(ctx.args, {
@@ -128,10 +128,10 @@ const splNew: Command = {
         ctx.wizard('spl');
         return '';
       }
-      return 'Usage: line new <name> [--kind modular|project|plain] [--modules a,b] [--metamodels a,b]';
+      return 'Usage: ln new <name> [--kind modular|project|plain] [--modules a,b] [--metamodels a,b]';
     }
     const plain = flags['plain'] === undefined ? undefined : (flagString(flags, 'plain') ?? '');
-    const ignored = plain ? ` (--plain takes no models: "${plain}" is not used. For a line with metamodels: line new ${name} --project --metamodels …)` : '';
+    const ignored = plain ? ` (--plain takes no models: "${plain}" is not used. For a line with metamodels: ln new ${name} --project --metamodels …)` : '';
     const modules = (flagString(flags, 'modules') ?? '').split(',').filter(Boolean);
     const metamodels = (flagString(flags, 'metamodels') ?? '').split(',').filter(Boolean);
 
@@ -140,8 +140,8 @@ const splNew: Command = {
     const asked = [said, plain !== undefined ? 'plain' : undefined, flags['project'] || metamodels.length ? 'project' : undefined].filter(Boolean) as SplKind[];
     if (new Set(asked).size > 1) throw new Error(`A line is one kind: ${[...new Set(asked)].join(' and ')} were both asked for.`);
     const kind: SplKind = asked[0] ?? 'modular';
-    if (kind !== 'modular' && modules.length) throw new Error(`Only a line made of modules has modules: drop --modules, or make it with line new ${name}${kind === 'project' ? ' (and the metamodels come with its modules)' : ''}.`);
-    if (kind !== 'project' && metamodels.length) throw new Error(`Only a project has metamodels of its own: line new ${name} --project --metamodels ${metamodels.join(',')}`);
+    if (kind !== 'modular' && modules.length) throw new Error(`Only a line made of modules has modules: drop --modules, or make it with ln new ${name}${kind === 'project' ? ' (and the metamodels come with its modules)' : ''}.`);
+    if (kind !== 'project' && metamodels.length) throw new Error(`Only a project has metamodels of its own: ln new ${name} --project --metamodels ${metamodels.join(',')}`);
     const packages = kind === 'project' ? metamodels : modules;
 
     if (!online(session)) {
@@ -155,7 +155,7 @@ ${here}`;
       const failed: string[] = [];
       for (const p of packages) {
         try {
-          out.push(String(await commandNamed('line add').run({ ...tracked.now(), args: [p] })));
+          out.push(String(await commandNamed('add').run({ ...tracked.now(), args: [p] })));
         } catch (e) {
           failed.push(p);
           const message = (e as Error).message;
@@ -164,7 +164,7 @@ ${here}`;
       }
       out.push(here);
       if (failed.length) {
-        out.push(`${name} was made, without ${failed.join(', ')}: add ${failed.length > 1 ? 'them' : 'it'} with line add once fixed.`);
+        out.push(`${name} was made, without ${failed.join(', ')}: add ${failed.length > 1 ? 'them' : 'it'} with add once fixed.`);
         throw new Error(out.join('\n'));
       }
       return out.join('\n');

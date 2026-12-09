@@ -10,6 +10,7 @@ import { hasPackages } from './modules.js';
 import { defaultDataDir, resolvePath } from '../core/workdir.js';
 import { commandNamed } from './lookup.js';
 import type { Command, Session } from './types.js';
+import { refuseSameName } from './util.js';
 
 const workdirOf = (session: Session): string => session.workdir ?? defaultDataDir();
 
@@ -80,6 +81,7 @@ export function resolveOpenTarget(session: Session, target: string | undefined):
     throw new Error(`${target} is on the git host, not in your workspace. Get it first: get ${target}`);
   }
 
+  refuseSameName(session, target, 'open');
   if (line && listLocalProducts(line.dir).some((p) => p.name === target)) {
     return { targets: [localProductDir(line.dir, target)], label: `product ${target}` };
   }

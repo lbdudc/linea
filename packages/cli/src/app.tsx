@@ -189,7 +189,7 @@ export function App(props: { version: string }) {
   const [prefill, setPrefill] = createSignal<{ text: string; id: number } | undefined>();
   let prefillId = 0;
   const fill = (text: string) => setPrefill({ text, id: ++prefillId });
-  // the guided creation of a line, a module or a metamodel (`line new` with no name)
+  // the guided creation of a line, a module or a metamodel (`ln new` with no name)
   const [wizard, setWizard] = createSignal<WizardMode | undefined>();
   const workdirNow = () => session().workdir ?? defaultDataDir();
   const wizardCandidates = (mode: WizardMode): WizardCandidate[] => {
@@ -369,7 +369,7 @@ export function App(props: { version: string }) {
       push({ kind: 'error', text: (e as Error).message.split('\n')[0] ?? 'failed' });
       return;
     }
-    const command = entry.kind === 'SPL' ? `line show ${entry.name}` : entry.kind === 'product' ? `product show ${entry.name}` : `${entry.kind} show ${entry.remote ?? entry.name}`;
+    const command = entry.kind === 'SPL' ? `ln show ${entry.name}` : entry.kind === 'product' ? `product show ${entry.name}` : `${entry.kind} show ${entry.remote ?? entry.name}`;
     if (!busy()) void runInput(command);
   };
 
@@ -421,11 +421,11 @@ export function App(props: { version: string }) {
       list.push({ label: '↑ push', command: 'push', hint: 'check and send your changes as a merge request' });
       list.push({ label: '⟳ status', command: 'status', hint: 'where it stands against LINEA' });
     } else if (g.line) {
-      list.push({ label: '≡ show', command: 'line show', hint: 'its page: products, modules, merge requests, issues, CI/CD' });
-      list.push({ label: '◈ graph', command: 'line graph', hint: 'what the line uses, drawn' });
+      list.push({ label: '≡ show', command: 'ln show', hint: 'its page: products, modules, merge requests, issues, CI/CD' });
+      list.push({ label: '◈ graph', command: 'ln show --tab graph', hint: 'what the line uses, drawn' });
       list.push({ label: '✓ check', command: 'check', hint: 'do the modules fit together?' });
       list.push({ label: '+ product', command: 'product new', hint: 'add a product (guided)' });
-      list.push({ label: '+ module', command: 'line add ', fill: true, hint: 'use another module in this line' });
+      list.push({ label: '+ module', command: 'add ', fill: true, hint: 'use another module in this line' });
       list.push({ label: '✎ open', command: 'open', hint: 'open it in your editor, with its modules' });
       list.push({ label: '↑ push', command: 'push', hint: 'check and send your changes as a merge request' });
       list.push({ label: '⟳ status', command: 'status', hint: 'where it stands against LINEA' });
@@ -436,10 +436,10 @@ export function App(props: { version: string }) {
       list.push({ label: '✎ open', command: 'open', hint: 'open it in your editor' });
       list.push({ label: '⇧ publish', command: `${g.pkg.kind} publish --bump patch --to `, fill: true, hint: 'release a new version' });
     } else {
-      list.push({ label: '+ line', command: 'line new', hint: 'make a line (guided: modular, project or plain)' });
+      list.push({ label: '+ line', command: 'ln new', hint: 'make a line (guided: modular, project or plain)' });
       list.push({ label: '+ module', command: 'module new', hint: 'make a module (guided)' });
       list.push({ label: '+ metamodel', command: 'metamodel new', hint: 'make a metamodel (guided)' });
-      list.push({ label: '≡ lines', command: 'line list', hint: 'your lines, here and on LINEA' });
+      list.push({ label: '≡ lines', command: 'ln list', hint: 'your lines, here and on LINEA' });
       list.push({ label: online(session()) ? '⟳ status' : modeOf(session()) === 'offline' ? '⇄ connect' : '→ sign in', command: online(session()) ? 'status' : modeOf(session()) === 'offline' ? 'mode server' : 'login', hint: 'where you stand with LINEA' });
     }
     list.push({ label: '⌕ history ^R', command: '', run: () => setHistoryTick((n) => n + 1), hint: 'search the commands you typed before (↑ walks back through them, Tab completes)' });
@@ -451,7 +451,7 @@ export function App(props: { version: string }) {
   const actions = createMemo((): SidebarAction[] => {
     const list: SidebarAction[] = [];
     list.push(online(session()) ? { label: 'refresh from LINEA', onClick: () => loadRemote(true) } : { label: modeOf(session()) === 'offline' ? 'connect to LINEA' : 'sign in', onClick: () => run(modeOf(session()) === 'offline' ? 'mode server' : 'login') });
-    list.push({ label: 'new line…', onClick: () => fill('line new ') });
+    list.push({ label: 'new line…', onClick: () => fill('ln new ') });
     list.push({ label: 'open in browser', onClick: () => run(`open${picked() ? ` ${picked()!.remote ?? picked()!.name}` : ''} --web`) });
     list.push({ label: 'show in folder', onClick: () => run(`open${picked()?.dir ? ` ${picked()!.name}` : ''} --folder`) });
     list.push({ label: 'search files', keys: '^F', onClick: () => (setCodeOpen(true), setSearching(true)) });

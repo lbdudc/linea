@@ -42,10 +42,10 @@ describe('where a new line here takes the feature metamodel from', () => {
     expect(featureMetamodelFor(workdir, {})).toBe('gitlab:linea/metamodels/featuremodel');
   });
 
-  it('line new of every kind writes it into spl.json, with nothing set up first', async () => {
-    await run({ ...bare() }, 'line new', 'a', '--plain', '--local');
-    await run({ ...bare() }, 'line new', 'b', '--project', '--local');
-    await run({ ...bare() }, 'line new', 'c', '--local');
+  it('ln new of every kind writes it into spl.json, with nothing set up first', async () => {
+    await run({ ...bare() }, 'ln new', 'a', '--plain', '--local');
+    await run({ ...bare() }, 'ln new', 'b', '--project', '--local');
+    await run({ ...bare() }, 'ln new', 'c', '--local');
     for (const name of ['a', 'b', 'c']) {
       expect(Object.keys(manifest(name).metamodels)).toEqual(['gitlab:linea/metamodels/featuremodel']);
     }
@@ -55,7 +55,7 @@ describe('where a new line here takes the feature metamodel from', () => {
 describe('product new', () => {
   it('leaves nothing behind when the product cannot be made, so it can be tried again', async () => {
     const s = bare();
-    await run(s, 'line new', 'milps', '--plain', '--local');
+    await run(s, 'ln new', 'milps', '--plain', '--local');
     // no git host here: the feature metamodel of the line cannot be read, and the product cannot get its starting models
     await expect(run(s, 'product new', 'tienda')).rejects.toThrow();
     const lineDir = path.join(workdir, 'milps');

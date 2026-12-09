@@ -101,7 +101,7 @@ test('a command that works on folders runs signed out, and the status line says 
     await t.renderOnce();
     expect(footer(t.captureCharFrame())).toContain('○ offline');
 
-    await t.mockInput.typeText('line list --local');
+    await t.mockInput.typeText('ln list --local');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('No lines yet'));
     t.renderer.destroy();
@@ -115,7 +115,7 @@ test('↑ and ↓ walk back and forth through the commands you ran, even though 
   try {
     const t = await testRender(() => <App version="9.9.9" />, { width: 100, height: 40 });
     await t.renderOnce();
-    for (const line of ['doctor', 'line list --local', 'status']) {
+    for (const line of ['doctor', 'ln list --local', 'status']) {
       await t.mockInput.typeText(line);
       t.mockInput.pressEnter();
       await t.waitForFrame((f) => f.includes('❯ Try') || f.includes('? shortcuts'));
@@ -125,26 +125,26 @@ test('↑ and ↓ walk back and forth through the commands you ran, even though 
     t.mockInput.pressArrow('up');
     await t.waitForFrame((f) => prompt(f) === 'status');
     t.mockInput.pressArrow('up');
-    await t.waitForFrame((f) => prompt(f) === 'line list --local');
+    await t.waitForFrame((f) => prompt(f) === 'ln list --local');
     t.mockInput.pressArrow('up');
     await t.waitForFrame((f) => prompt(f) === 'doctor');
     t.mockInput.pressArrow('down');
-    await t.waitForFrame((f) => prompt(f) === 'line list --local');
+    await t.waitForFrame((f) => prompt(f) === 'ln list --local');
     t.renderer.destroy();
   } finally {
     restore();
   }
 });
 
-test('a command is plain text: typing "line " (no slash) offers its verbs, and nothing is offered for an empty line', async () => {
+test('a command is plain text: typing "ln " (no slash) offers its verbs, and nothing is offered for an empty line', async () => {
   const t = await testRender(() => <App version="9.9.9" />, { width: 100, height: 40 });
   await t.renderOnce();
   // empty line: no menu
   expect(t.captureCharFrame()).not.toContain('select · Tab complete');
 
-  await t.mockInput.typeText('line ');
-  await t.waitForFrame((f) => f.includes('line list') && f.includes('line new') && f.includes('Tab complete'));
-  expect(t.captureCharFrame()).not.toContain('/line list');
+  await t.mockInput.typeText('ln ');
+  await t.waitForFrame((f) => f.includes('ln list') && f.includes('ln new') && f.includes('Tab complete'));
+  expect(t.captureCharFrame()).not.toContain('/ln list');
   t.renderer.destroy();
 });
 
@@ -158,16 +158,16 @@ test('Enter on half a command takes the suggestion instead of running it', async
   t.renderer.destroy();
 });
 
-test('typing "/line " offers the verbs of line, and Tab completes one', async () => {
+test('typing "/ln " offers the verbs of ln, and Tab completes one', async () => {
   const t = await testRender(() => <App version="9.9.9" />, { width: 100, height: 40 });
   await t.renderOnce();
 
-  await t.mockInput.typeText('/line ');
-  await t.waitForFrame((f) => f.includes('/line list') && f.includes('/line new'));
+  await t.mockInput.typeText('/ln ');
+  await t.waitForFrame((f) => f.includes('/ln list') && f.includes('/ln new'));
 
   await t.mockInput.typeText('n');
   t.mockInput.pressTab();
-  await t.waitForFrame((f) => f.includes('/line new ') && !f.includes('type / for commands'));
+  await t.waitForFrame((f) => f.includes('/ln new ') && !f.includes('type / for commands'));
   t.renderer.destroy();
 });
 
@@ -191,7 +191,7 @@ test('making a line moves the window into it, and cd moves it out again', async 
     const t = await testRender(() => <App version="9.9.9" />, { width: 100, height: 40 });
     await t.renderOnce();
 
-    await t.mockInput.typeText('line new Shop --kind plain --local');
+    await t.mockInput.typeText('ln new Shop --kind plain --local');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('Created Shop'));
     // the status line is about the line, and what follows acts on it
@@ -261,7 +261,7 @@ test('Tab after "cd " offers the lines by name, and the products of the line you
     process.chdir(workdir);
     const t = await testRender(() => <App version="9.9.9" />, { width: 100, height: 40 });
     await t.renderOnce();
-    await t.mockInput.typeText('line new Shop --kind plain --local');
+    await t.mockInput.typeText('ln new Shop --kind plain --local');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('Created Shop'));
     await t.mockInput.typeText('product new web');
@@ -483,7 +483,7 @@ test('the list follows the folders: a module made from outside shows up without 
   }
 });
 
-test('line new with no name guides you: the kind, the name, what it is made of (with its graph), and the command it runs', async () => {
+test('ln new with no name guides you: the kind, the name, what it is made of (with its graph), and the command it runs', async () => {
   const home = isolatedHome({ mode: 'offline' });
   try {
     for (const m of ['users', 'maps']) fs.mkdirSync(path.join(home.workdir, 'modules', m, '.linea'), { recursive: true });
@@ -493,7 +493,7 @@ test('line new with no name guides you: the kind, the name, what it is made of (
 
     const t = await testRender(() => <App version="9.9.9" />, { width: 120, height: 50 });
     await t.renderOnce();
-    await t.mockInput.typeText('line new');
+    await t.mockInput.typeText('ln new');
     t.mockInput.pressEnter();
     // the three kinds, as in the web interface
     await t.waitForFrame((f) => f.includes('What is it made of?') && f.includes('Modular') && f.includes('Project') && f.includes('Plain'));
@@ -506,7 +506,7 @@ test('line new with no name guides you: the kind, the name, what it is made of (
     t.mockInput.pressTab();
     await t.waitForFrame((f) => f.includes('[x] maps') && f.includes('users v1.0.0') && f.includes('■ gis'));
     t.mockInput.pressEnter();
-    await t.waitForFrame((f) => f.includes('It will run:') && f.includes('line new gis --kind modular --modules maps'));
+    await t.waitForFrame((f) => f.includes('It will run:') && f.includes('ln new gis --kind modular --modules maps'));
     t.mockInput.pressEnter();
     // it ran: the line is there, and the window is in it
     await t.waitForFrame((f) => footer(f).includes('gis'));
@@ -522,14 +522,14 @@ test('typing a dash offers the flags of the command, a flag with a few values of
   try {
     const t = await testRender(() => <App version="9.9.9" />, { width: 120, height: 40 });
     await t.renderOnce();
-    await t.mockInput.typeText('line new gis --k');
+    await t.mockInput.typeText('ln new gis --k');
     await t.waitForFrame((f) => f.includes('› --kind') && f.includes('what it is made of'));
     t.mockInput.pressTab();
     // the values of the flag
     await t.waitForFrame((f) => f.includes('› modular') && f.includes('project') && f.includes('plain'));
     t.mockInput.pressTab();
     // nothing left to offer: the line says how the command is used
-    await t.waitForFrame((f) => f.includes('line new [name] [--kind modular|project|plain]'));
+    await t.waitForFrame((f) => f.includes('ln new [name] [--kind modular|project|plain]'));
     // Esc  closes a menu first, and clears the line on the second press
     await t.mockInput.typeText('--');
     await t.waitForFrame((f) => f.includes('› --'));
@@ -537,11 +537,11 @@ test('typing a dash offers the flags of the command, a flag with a few values of
     await Bun.sleep(150);
     await t.renderOnce();
     await t.waitForFrame((f) => !f.includes('Tab complete · Enter run'));
-    expect(t.captureCharFrame()).toContain('line new gis --kind modular --');
+    expect(t.captureCharFrame()).toContain('ln new gis --kind modular --');
     t.mockInput.pressEscape();
     await Bun.sleep(150);
     await t.renderOnce();
-    await t.waitForFrame((f) => !f.includes('line new gis --kind modular --'));
+    await t.waitForFrame((f) => !f.includes('ln new gis --kind modular --'));
     t.renderer.destroy();
   } finally {
     home.restore();
@@ -585,7 +585,7 @@ test('product new with no name lists the features of the line to tick, and runs 
   try {
     const t = await testRender(() => <App version="9.9.9" />, { width: 120, height: 45 });
     await t.renderOnce();
-    await t.mockInput.typeText('line new Shop --kind plain');
+    await t.mockInput.typeText('ln new Shop --kind plain');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('Created Shop'));
     const lineDir = path.join(home.workdir, 'Shop');
@@ -617,25 +617,25 @@ test('the slash menu is a short list of groups, not every command: a group row s
     const t = await testRender(() => <App version="9.9.9" />, { width: 120, height: 45 });
     await t.renderOnce();
     await t.mockInput.typeText('/');
-    await t.waitForFrame((f) => f.includes('/line new') && f.includes('type to narrow'));
+    await t.waitForFrame((f) => f.includes('/ln new') && f.includes('type to narrow'));
     const menu = t.captureCharFrame();
     // verbs are not rows of their own at this level
-    expect(menu).not.toContain('/line delete');
+    expect(menu).not.toContain('/ln delete');
     expect(menu).toContain('type to narrow');
     // typing the noun narrows to what is suggested here and the group; the group opens with Tab
-    await t.mockInput.typeText('line');
-    await t.waitForFrame((f) => f.includes('/line ›') && f.includes('list · new · show'));
+    await t.mockInput.typeText('ln');
+    await t.waitForFrame((f) => f.includes('/ln ›') && f.includes('list · new · show'));
     t.mockInput.pressArrow('down');
     await t.waitForFrame((f) => f.includes('Tab open the group'));
     t.mockInput.pressTab();
-    await t.waitForFrame((f) => f.includes('/line list') && f.includes('/line new'));
+    await t.waitForFrame((f) => f.includes('/ln list') && f.includes('/ln new'));
     t.renderer.destroy();
   } finally {
     home.restore();
   }
 });
 
-test('Tab after a command lists the names it takes: lines for line show, modules for line add and module show, words for mode', async () => {
+test('Tab after a command lists the names it takes: lines for ln show, modules for add and module show, words for mode', async () => {
   const home = isolatedHome({ mode: 'offline' });
   try {
     fs.mkdirSync(path.join(home.workdir, 'gis'), { recursive: true });
@@ -648,11 +648,11 @@ test('Tab after a command lists the names it takes: lines for line show, modules
       t.mockInput.pressKey('u', { ctrl: true });
       await t.renderOnce();
     };
-    await t.mockInput.typeText('line show');
+    await t.mockInput.typeText('ln show');
     t.mockInput.pressTab();
     await t.waitForFrame((f) => /gis +line ·/.test(f));
     await clear();
-    await t.mockInput.typeText('line add ');
+    await t.mockInput.typeText('add ');
     await t.waitForFrame((f) => /users +module v1\.0\.0/.test(f));
     await clear();
     await t.mockInput.typeText('module show ');
@@ -661,8 +661,8 @@ test('Tab after a command lists the names it takes: lines for line show, modules
     await t.mockInput.typeText('mode ');
     await t.waitForFrame((f) => /[› ]server\s*│?\s*\n.*[› ]offline|[› ]server +[│ ]*\n/.test(f) || (f.includes('↑↓ select') && /server/.test(f.split('\n').slice(-12).join('\n'))));
     await clear();
-    await t.mockInput.typeText('help li');
-    await t.waitForFrame((f) => f.includes('↑↓ select') && /[› ]line\b/.test(f.split('\n').slice(-12).join('\n')));
+    await t.mockInput.typeText('help ln');
+    await t.waitForFrame((f) => f.includes('↑↓ select') && /[› ]ln\b/.test(f.split('\n').slice(-12).join('\n')));
     t.renderer.destroy();
   } finally {
     home.restore();
@@ -690,7 +690,7 @@ test('buttons under the conversation do what the command does: a list, the guide
     await Bun.sleep(150);
     await t.renderOnce();
     // inside a line the buttons are about it: its graph opens in a panel
-    await t.mockInput.typeText('line new gis --modules users');
+    await t.mockInput.typeText('ln new gis --modules users');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('◈ graph') && f.includes('✓ check'));
     await click('◈ graph');
@@ -709,10 +709,10 @@ test('a node of the graph opens its module in tabs: summary, files (a file goes 
     fs.writeFileSync(path.join(home.workdir, 'modules', 'users', 'README.md'), '# users\n');
     const t = await testRender(() => <App version="9.9.9" />, { width: 150, height: 45 });
     await t.renderOnce();
-    await t.mockInput.typeText('line new gis --modules users');
+    await t.mockInput.typeText('ln new gis --modules users');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('◈ graph'));
-    await t.mockInput.typeText('line graph');
+    await t.mockInput.typeText('ln show --tab graph');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('Line gis') && f.includes('←↑↓→  move'));
     // the first node that is not the line is selected: Enter  opens it
@@ -746,10 +746,10 @@ test('a click on a node of the graph opens it, and Enter on a file of its Files 
     fs.writeFileSync(path.join(home.workdir, 'modules', 'users', 'README.md'), '# users module readme\n');
     const t = await testRender(() => <App version="9.9.9" />, { width: 150, height: 45 });
     await t.renderOnce();
-    await t.mockInput.typeText('line new gis --modules users');
+    await t.mockInput.typeText('ln new gis --modules users');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('◈ graph'));
-    await t.mockInput.typeText('line graph');
+    await t.mockInput.typeText('ln show --tab graph');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('←↑↓→  move'));
     // the box of the featuremodel metamodel, by its text
@@ -792,7 +792,7 @@ test('i on the list opens a line with tabs: overview, its products (Enter  opens
     fs.writeFileSync(path.join(home.workdir, 'modules', 'users', '.linea', 'module.json'), JSON.stringify({ name: 'users', version: '1.0.0', requires: { modules: {}, metamodels: {} }, offers: {} }));
     const t = await testRender(() => <App version="9.9.9" />, { width: 150, height: 45 });
     await t.renderOnce();
-    await t.mockInput.typeText('line new gis --modules users');
+    await t.mockInput.typeText('ln new gis --modules users');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('✓ check'));
     await t.mockInput.typeText('product new shop');
@@ -845,12 +845,12 @@ test('a line opened with the server on shows its merge requests and issues, and 
     process.chdir(workdir);
     const t = await testRender(() => <App version="9.9.9" />, { width: 150, height: 45 });
     await t.renderOnce();
-    await t.mockInput.typeText('line new gis --kind plain --local');
+    await t.mockInput.typeText('ln new gis --kind plain --local');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('Created gis'));
-    await t.mockInput.typeText('line show');
+    await t.mockInput.typeText('ln show');
     t.mockInput.pressEnter();
-    await t.waitForFrame((f) => f.includes('linea line show gis') && f.includes('Merge requests'));
+    await t.waitForFrame((f) => f.includes('linea ln show gis') && f.includes('Merge requests'));
     // tab 3 is the merge requests: Overview, Products, Feature model, Merge requests
     t.mockInput.pressKey('4');
     await t.waitForFrame((f) => f.includes('!7') && f.includes('Sync users'));
@@ -892,12 +892,12 @@ test('the dialog is big, the selected tab is the highlighted one, and everything
     }
     const t = await testRender(() => <App version="9.9.9" />, { width: 150, height: 45 });
     await t.renderOnce();
-    await t.mockInput.typeText('line new gis --modules users,billing');
+    await t.mockInput.typeText('ln new gis --modules users,billing');
     t.mockInput.pressEnter();
     await t.waitForFrame((f) => f.includes('◈ graph'));
-    await t.mockInput.typeText('line show');
+    await t.mockInput.typeText('ln show');
     t.mockInput.pressEnter();
-    await t.waitForFrame((f) => f.includes('linea line show gis') && f.includes('Feature model'));
+    await t.waitForFrame((f) => f.includes('linea ln show gis') && f.includes('Feature model'));
     // big: it reaches near the bottom of the window
     const lines = t.captureCharFrame().split('\n');
     expect(lines.findIndex((l) => l.includes('Esc  close'))).toBeGreaterThan(38);
@@ -915,7 +915,7 @@ test('the dialog is big, the selected tab is the highlighted one, and everything
     const foot = t.captureCharFrame().split('\n');
     const f = foot.findIndex((l) => l.includes('next tab'));
     await t.mockMouse.click(foot[f]!.indexOf('next tab') + 1, f);
-    await t.waitForFrame((f2) => f2.includes('linea line show gis') && /Modules\s+3/.test(f2) === false);
+    await t.waitForFrame((f2) => f2.includes('linea ln show gis') && /Modules\s+3/.test(f2) === false);
     t.renderer.destroy();
   } finally {
     home.restore();
@@ -996,7 +996,7 @@ test('a line a button put in the prompt does not come back after another command
   }
 });
 
-test('module get with the name of a module of the host runs on Enter, and does not put its location in the line', async () => {
+test('get with the name of a module or a metamodel of the host runs on Enter, and does not put its location in the line', async () => {
   const home = isolatedHome();
   const remote = await import('./core/remote.js');
   const { spyOn } = await import('bun:test');
@@ -1007,15 +1007,15 @@ test('module get with the name of a module of the host runs on Enter, and does n
   try {
     const t = await testRender(() => <App version="9.9.9" />, { width: 120, height: 40 });
     await t.renderOnce();
-    await t.mockInput.typeText('module get main-component');
+    await t.mockInput.typeText('get main-component');
     await t.waitForFrame((f) => f.includes('module on the git host') && f.includes('Enter run'));
     t.mockInput.pressEnter();
-    await t.waitForFrame((f) => f.includes('No module "main-component"'));
+    await t.waitForFrame((f) => f.includes('"main-component" is not a module or a metamodel'));
     expect(prompt(t.captureCharFrame())).not.toContain('gitlab:');
-    await t.mockInput.typeText('metamodel get datamodel');
+    await t.mockInput.typeText('get datamodel');
     await t.waitForFrame((f) => f.includes('metamodel on the git host') && f.includes('Enter run'));
     t.mockInput.pressEnter();
-    await t.waitForFrame((f) => f.includes('No metamodel "datamodel"'));
+    await t.waitForFrame((f) => f.includes('"datamodel" is not a module or a metamodel'));
     expect(prompt(t.captureCharFrame())).not.toContain('gitlab:');
     t.renderer.destroy();
   } finally {

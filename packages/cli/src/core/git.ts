@@ -134,7 +134,7 @@ export function packageSourceOf(fsSource: PackageSource, workdir: string | undef
   return createRoutingSource({ sources: { file: fsSource, gitlab: host, github: host } });
 }
 
-/** A folder of the workspace that is a copy of a package of the host (`module get`, `metamodel get` put it there). */
+/** A folder of the workspace that is a copy of a package of the host (`get` puts it there). */
 export interface LocalCopy {
   /** its `file:` location */
   location: string;
@@ -206,8 +206,7 @@ export function withLocalCopies(workdir: string | undefined, remote: PackageSour
     if (copy?.published.length) return fromCopy(copy);
     if (copy) throw new Error(`${location} could not be read from the git host, and your copy of it (${copy.location.slice('file:'.length)}) has none of its published versions (no tag vX.Y.Z): sign in to use what the host has.`);
     if (failure) throw failure;
-    const get = /\/metamodels\//.test(location) ? `metamodel get ${location}` : /\/modules\//.test(location) ? `module get ${location}` : `module get ${location} or metamodel get ${location}`;
-    throw new Error(`${location} is on the git host, linea has no access to it, and your workspace has no copy of it (signed in, ${get} brings one). ${noAccess ?? ''}`.trim());
+    throw new Error(`${location} is on the git host, linea has no access to it, and your workspace has no copy of it (signed in, get ${location} brings one). ${noAccess ?? ''}`.trim());
   };
   const published = (copy: LocalCopy, version: string): string => {
     if (copy.published.includes(version)) return version;

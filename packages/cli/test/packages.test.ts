@@ -100,7 +100,7 @@ describe('module and metamodel', () => {
   it('checks a package by name, or from inside its folder, and says what is wrong', async () => {
     await author();
     expect((await sh('check', 'draw')).out).toMatch(/✓ module draw v0\.1\.0 checks out/);
-    expect((await sh('metamodel', 'check', 'shapes')).out).toMatch(/✓ metamodel shapes/);
+    expect((await sh('check', 'shapes')).out).toMatch(/✓ metamodel shapes/);
 
     process.chdir(path.join(ws, 'modules', 'draw'));
     expect((await sh('check')).out).toMatch(/✓ module draw/);
@@ -119,7 +119,7 @@ describe('module and metamodel', () => {
     expect(dry.out).toMatch(/would publish module draw v0\.1\.0 → 0\.2\.0/);
     expect(JSON.parse(fs.readFileSync(path.join(ws, 'modules', 'draw', '.linea', 'module.json'), 'utf8')).version).toBe('0.1.0');
 
-    expect((await sh('metamodel', 'publish', 'shapes', '--to', 'registry')).out).toMatch(/✓ Published metamodel shapes v0\.1\.0/);
+    expect((await sh('publish', 'shapes', '--to', 'registry')).out).toMatch(/✓ Published metamodel shapes v0\.1\.0/);
     // the module is published as it points to the metamodel in the registry: it has to be there by its location
     const first = await sh('module', 'publish', 'draw', '--to', 'registry');
     expect(first.err).toBe('');
@@ -141,7 +141,7 @@ describe('module and metamodel', () => {
     fs.rmSync(path.join(ws, 'metamodels', 'shapes'), { recursive: true, force: true });
     const hostOnly = await sh('metamodel', 'list');
     expect(hostOnly.out).toMatch(/^ {2}shapes\s+GitLab only\s+v0\.1\.0$/m);
-    expect(hostOnly.out).toMatch(/metamodel get <name> brings one/);
+    expect(hostOnly.out).toMatch(/get <name> brings one/);
     delete process.env['LINEA_MODE'];
     expect((await sh('module', 'show', 'gitlab:registry/modules/draw')).out).toMatch(/versions: v0\.1\.1, v0\.1\.0/);
   });
@@ -188,6 +188,12 @@ describe('module and metamodel', () => {
     expect(blocked.out).toMatch(/✗ Not published: draw does not pass its check/);
     expect((await sh('module', 'list', '--remote')).out).toMatch(/No modules/);
 
+    expect((await sh('publish')).err).toMatch(/^Usage: publish <name> \| --all/);
+    process.chdir(path.join(ws, 'modules', 'draw'));
+    expect((await sh('publish')).err).toMatch(/Say where to publish it: module publish draw --to/);
+    process.chdir(ws);
+    await sh('metamodel', 'new', 'draw');
+    expect((await sh('publish', 'draw')).err).toMatch(/"draw" is the name of a module and of a metamodel: say which with module publish draw or metamodel publish draw\./);
     const nowhere = await sh('module', 'publish', 'draw');
     expect(nowhere.code).toBe(1);
     expect(nowhere.err).toMatch(/Say where to publish it/);
@@ -226,7 +232,7 @@ describe('module and metamodel', () => {
       expect((await sh('get', 'gitlab:registry/modules/auth')).out).toMatch(/· auth: already up to date/);
 
       // the old names say where they went
-      expect((await sh('module', 'clone', 'gitlab:registry/modules/auth')).err).toMatch(/is now: module get/);
+      expect((await sh('module', 'clone', 'gitlab:registry/modules/auth')).err).toContain('is now: get <name|gitlab:group/project>');
 
       // get updates the copy: by its name, inside it, and at the workspace with everything else
       const moveOn = (file: string) => {
@@ -236,7 +242,7 @@ describe('module and metamodel', () => {
         run(seed, 'push', '--quiet', pathToFileURL(bare).href, 'HEAD:refs/heads/main');
       };
       moveOn('one.md');
-      expect((await sh('module', 'get', 'auth')).out).toMatch(/✓ auth: updated \(1 new commit\(s\)\)/);
+      expect((await sh('get', 'auth')).out).toMatch(/✓ auth: updated \(1 new commit\(s\)\)/);
       moveOn('two.md');
       process.chdir(path.join(ws, 'modules', 'auth'));
       expect((await sh('get')).out).toMatch(/^✓ Up to date\.\n✓ auth: updated \(1 new commit\(s\)\)\n?$/);
@@ -244,13 +250,39 @@ describe('module and metamodel', () => {
       process.chdir(ws);
       expect((await sh('get')).out).toMatch(/✓ auth: updated \(1 new commit\(s\)\)/);
       expect(fs.existsSync(path.join(ws, 'modules', 'auth', 'three.md'))).toBe(true);
+
+      const request = spyOn(GitLabProvider.prototype, 'createOrRenameChangeRequest').mockResolvedValue({ webUrl: 'https://gitlab.test/registry/modules/auth/-/merge_requests/1' } as never);
+      try {
+        fs.writeFileSync(path.join(ws, 'modules', 'auth', 'four.md'), 'four');
+        expect((await sh('push', '--no-check')).out).not.toContain('auth');
+        process.chdir(path.join(ws, 'modules', 'auth'));
+        const pushed = await sh('push', '-m', 'Add four');
+        expect(pushed.err).toBe('');
+        expect(pushed.out).toMatch(/✓ auth: pushed linea\/\S+ → https:\/\/gitlab\.test\/registry\/modules\/auth\/-\/merge_requests\/1/);
+        expect(pushed.out).toContain('module publish auth --bump patch (once it is merged)');
+        expect(request).toHaveBeenCalledWith(expect.objectContaining({ id: 5, title: 'Add four', targetBranch: 'main' }));
+        expect(spawnSync('git', ['branch', '--list', 'linea/*'], { cwd: bare, encoding: 'utf8' }).stdout).toMatch(/linea\//);
+        expect((await sh('push')).out).toMatch(/^Nothing to push/);
+        edit(path.join(ws, 'modules', 'auth', '.linea', 'module.json'), (m) => {
+          (m['requires'] as { metamodels: Record<string, string> }).metamodels = { 'file:metamodels/missing': '^1.0.0' };
+        });
+        expect((await sh('push')).out).toMatch(/^✗ auth: not sent, it does not check out \(--no-check sends it anyway\):/);
+        expect(request).toHaveBeenCalledTimes(1);
+
+        process.chdir(ws);
+        expect((await sh('module', 'new', 'pen')).code).toBe(0);
+        process.chdir(path.join(ws, 'modules', 'pen'));
+        expect((await sh('push')).out).toMatch(/pen is only in your workspace: there is no repository of it to push to\. module publish pen --to <group or owner>/);
+      } finally {
+        request.mockRestore();
+      }
     } finally {
       found.mockRestore();
     }
   });
 });
 
-describe('line update and product features', () => {
+describe('update and product features', () => {
   it('takes the newest version a range allows, and shows what changed', async () => {
     expect((await sh('module', 'new', 'draw')).code).toBe(0);
     const manifest = path.join(ws, 'modules', 'draw', '.linea', 'module.json');
@@ -258,19 +290,19 @@ describe('line update and product features', () => {
     const line = createLocalModularLine({ workdir: ws, name: 'gis' });
     await setLocalLineModules(ws, line.dir, { 'file:modules/draw': '^1.0.0' });
     process.chdir(line.dir);
-    expect((await sh('line', 'update')).out).toMatch(/Already on the newest versions/);
+    expect((await sh('update')).out).toMatch(/Already on the newest versions/);
 
     edit(manifest, (m) => { m['version'] = '1.2.0'; });
-    const updated = await sh('line', 'update');
+    const updated = await sh('update');
     expect(updated.err).toBe('');
     expect(updated.out).toMatch(/1 change\(s\) pinned/);
     expect(updated.out).toMatch(/modules\/draw\s+1\.0\.0 → 1\.2\.0/);
     expect(JSON.parse(fs.readFileSync(path.join(line.dir, 'linea.lock.json'), 'utf8')).packages['file:modules/draw'].version).toBe('1.2.0');
-    expect((await sh('line', 'update', 'nothing')).err).toMatch(/not in the lockfile/);
+    expect((await sh('update', 'nothing')).err).toMatch(/not in the lockfile/);
   });
 
   it('shows, adds and removes the features a product selects, and refuses one that does not exist', async () => {
-    expect((await sh('line', 'new', 'shop', '--kind', 'plain', '--local')).code).toBe(0);
+    expect((await sh('ln', 'new', 'shop', '--kind', 'plain', '--local')).code).toBe(0);
     const line = path.join(ws, 'shop');
     await setLineModel(line, 'features\n\tShop\n\t\toptional\n\t\t\tCart\n\t\t\tWishlist\n');
     process.chdir(line);

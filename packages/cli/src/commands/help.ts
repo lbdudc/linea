@@ -5,10 +5,10 @@ import { flagsOf, GLOBAL_FLAGS } from '../core/flags.js';
 import { contextLine } from '../core/mode.js';
 import { KEYS_HELP, keysDialog } from '../ui/keys.js';
 
-/** The groups `help` shows, in order: a name is a command on its own, or a noun whose verbs follow it (`spl` → `line list|show|…`). */
+/** The groups `help` shows, in order: a name is a command on its own, or a noun whose verbs follow it (`ln` → `ln list|show|…`). */
 export const GROUPS: { title: string; names: string[] }[] = [
-  { title: 'Shortcuts', names: ['get', 'status', 'push', 'open', 'view', 'check', 'generate', 'cd'] },
-  { title: 'Lines', names: ['line'] },
+  { title: 'Work', names: ['get', 'status', 'push', 'show', 'open', 'view', 'check', 'generate', 'delete', 'publish', 'cd'] },
+  { title: 'Lines', names: ['ln', 'add', 'remove', 'update'] },
   { title: 'Products', names: ['product'] },
   { title: 'Feature model', names: ['fm'] },
   { title: 'Modules', names: ['module', 'metamodel'] },
@@ -39,7 +39,7 @@ function wrap(label: string, labelWidth: number, items: string[], sep: string, w
   return lines.map((l, i) => `${i === 0 ? label.padEnd(labelWidth) : ' '.repeat(labelWidth)}${l}`);
 }
 
-/** The verbs of one noun, as `line list|show|new`; two nouns with the same verbs (`module`, `metamodel`) share the row. */
+/** The verbs of one noun, as `ln list|show|new`; two nouns with the same verbs (`module`, `metamodel`) share the row. */
 function nounRows(names: string[], byNoun: Map<string, Command[]>): string[] {
   const items: string[] = [];
   const done = new Set<string>();
@@ -126,7 +126,7 @@ export function helpText(words: string[], session: Session, columns = 96): strin
   }
   const rest = [...new Set(shown.map((c) => noun(c)))].filter((n) => !listed.has(n));
   if (rest.length) out.push(...wrap('Other', titleWidth + 2, rest, ' · ', columns).map((l) => `  ${l}`));
-  out.push('', 'Shortcuts act on where you are; the same verbs exist under each noun (line check, product open, module get…).', session.interactive ? 'help <command> explains one · <command> --help too · Tab completes · ? lists the keys' : 'help <command> explains one · <command> --help too · linea with no command opens the window');
+  out.push('', 'check, open, get, push, status and generate act on where you are, or on what you name (check gis, open shop, get maps).', session.interactive ? 'help <command> explains one · <command> --help too · Tab completes · ? lists the keys' : 'help <command> explains one · <command> --help too · linea with no command opens the window');
   return out.join('\n');
 }
 
@@ -135,7 +135,7 @@ const help: Command = {
   aliases: ['h'],
   summary: 'List the commands, or explain one',
   usage: 'help [command]',
-  examples: ['help', 'help spl', 'help line new'],
+  examples: ['help', 'help ln', 'help ln new'],
   flags: ['--markdown (every command, as markdown)'],
   run: ({ args, session }) => (args.includes('--markdown') ? commandReference() : helpText(args, session)),
 };

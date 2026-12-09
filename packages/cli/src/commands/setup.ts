@@ -9,7 +9,7 @@ import { listLocalLines } from '../core/workspace.js';
 import { gitSettings, hostLabel } from '../core/git.js';
 import { defaultDataDir, displayPath, resolvePath } from '../core/workdir.js';
 import { findPlace, parentOf, placesFrom } from '../core/places.js';
-import { workdirOf } from './util.js';
+import { refuseSameName, workdirOf } from './util.js';
 import { hasFeatureMetamodel, seedFeatureMetamodel } from '../core/seed.js';
 import type { Command, Session } from './types.js';
 
@@ -27,7 +27,7 @@ const init: Command = {
     const seeded = seedFeatureMetamodel(abs);
     return [
       `${already ? '✓ Already a workspace' : '✓ Workspace created'}: ${abs}`,
-      '  modules/ and metamodels/ hold the packages you write; a line goes next to them (line new, get).',
+      '  modules/ and metamodels/ hold the packages you write; a line goes next to them (ln new, get).',
       ...(seeded.length ? [`  Copied the feature metamodel (${seeded.join(', ')}) every line of modules needs.`] : hasFeatureMetamodel(abs) ? [] : ['  The feature metamodel is not here: a new line takes it from the git host (gitlab:linea/metamodels/featuremodel, or LINEA_FEATURE_METAMODEL).']),
       `  Work from here: cd ${displayPath(abs)}`,
     ].join('\n');
@@ -143,6 +143,7 @@ const cd: Command = {
     const here = path.resolve(session.cwd ?? process.cwd());
     const where = args.find((a) => !a.startsWith('-'));
     const places = placesFrom(here, workdirOf(session));
+    if (where && !/[\\/]|^\.\.?$/.test(where)) refuseSameName(session, where, 'cd');
 
     // a name, which is how things are known; `..` goes up; nothing goes to the workspace; a path is the last resort
     let dir: string | undefined;
@@ -151,7 +152,7 @@ const cd: Command = {
     else dir = findPlace(places, where)?.dir ?? [resolvePath(where), path.join(here, where)].find((d) => fs.existsSync(d) && fs.statSync(d).isDirectory());
     if (!dir || !fs.existsSync(dir)) {
       const known = places.map((p) => p.name);
-      throw new Error(`No line, product, module or metamodel called "${where}".${known.length ? ` Here: ${known.slice(0, 12).join(', ')}${known.length > 12 ? '…' : ''}.` : ' Make one with: line new <name>'}`);
+      throw new Error(`No line, product, module or metamodel called "${where}".${known.length ? ` Here: ${known.slice(0, 12).join(', ')}${known.length > 12 ? '…' : ''}.` : ' Make one with: ln new <name>'}`);
     }
     updateSession({ cwd: dir });
     process.chdir(dir);

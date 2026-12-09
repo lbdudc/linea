@@ -213,28 +213,28 @@ describe('commands', () => {
     parsed.requires.metamodels['file:metamodels/sensors'] = '^0.1.0';
     fs.writeFileSync(manifest, JSON.stringify(parsed));
 
-    const made = await run('line new', ['stations', '--local'], s);
+    const made = await run('ln new', ['stations', '--local'], s);
     expect(made.output).toContain('Created stations');
     // the session is in the new line: that is what the commands that follow are about
     expect(s.cwd).toBe(path.join(workdir, 'stations'));
 
-    expect((await run('line show', [], s)).output).toContain('No modules yet');
-    expect((await run('line add', ['monitoring'], s)).output).toContain('✓ monitoring added');
-    const listed = (await run('line show', [], s)).output;
+    expect((await run('ln show', [], s)).output).toContain('No modules yet');
+    expect((await run('add', ['monitoring'], s)).output).toContain('✓ monitoring added');
+    const listed = (await run('ln show', [], s)).output;
     expect(listed).toContain('monitoring  ^0.1.0');
     expect(listed).toContain('metamodel  sensors  v0.1.0');
     expect((await run('check', [], s)).output).toContain('✓ The modules fit together');
 
-    expect((await run('line remove', ['monitoring'], s)).output).toContain('✓ monitoring removed');
-    expect((await run('line add', ['ghost'], s).catch((e) => String(e)))).toContain('No module "ghost"');
+    expect((await run('remove', ['monitoring'], s)).output).toContain('✓ monitoring removed');
+    expect((await run('add', ['ghost'], s).catch((e) => String(e)))).toContain('No module "ghost"');
   });
 
   it('explain a module that does not fit, and fail (exit 1) so a script does not take it as done', async () => {
     const { mod } = seedWorkspace();
     write(path.join(mod.dir, 'models', 'datamodel.instance'), 'datamodel um\n\nentity A {\n  field f -> Nowhere\n}\n');
     const s = session();
-    await run('line new', ['stations', '--local'], s);
-    const said = await run('line add', ['user-management'], s).then(() => 'did not fail', (e) => String(e));
+    await run('ln new', ['stations', '--local'], s);
+    const said = await run('add', ['user-management'], s).then(() => 'did not fail', (e) => String(e));
     expect(said).toContain('✗ They do not fit together');
     expect(said).toContain('Nowhere');
     expect(JSON.parse(fs.readFileSync(path.join(workdir, 'stations', 'spl.json'), 'utf8')).modules).toEqual({});
@@ -243,7 +243,7 @@ describe('commands', () => {
   it('drive a project: a line of metamodels the user chooses, with no modules', async () => {
     const { mm } = seedWorkspace();
     const s = session();
-    const made = await run('line new', ['stations', '--project', '--metamodels', 'datamodel', '--local'], s);
+    const made = await run('ln new', ['stations', '--project', '--metamodels', 'datamodel', '--local'], s);
     expect(made.output).toContain('Created stations (a project)');
     expect(made.output).toContain('✓ datamodel added');
     const lineDir = path.join(workdir, 'stations');
@@ -256,7 +256,7 @@ describe('commands', () => {
     expect(Object.keys(spl.metamodels).some((l) => l.endsWith('featuremodel'))).toBe(true);
     expect(spl.modules).toEqual({});
 
-    const shown = (await run('line show', [], s)).output;
+    const shown = (await run('ln show', [], s)).output;
     expect(shown).toContain('Line: stations (project: metamodels)');
     expect(shown).toContain('datamodel  ^0.1.0');
     expect((await run('check', [], s)).output).toContain('✓ The metamodels fit together');
@@ -267,9 +267,9 @@ describe('commands', () => {
     expect((await run('product show', ['shop'], s)).output).toContain('datamodel');
 
     // modules are for a modular line; the feature metamodel is not one to take out
-    await expect(run('line remove', ['featuremodel'], s)).rejects.toThrow(/part of every line/);
-    expect((await run('line add', ['ghost'], s).catch((e) => String(e)))).toContain('No metamodel "ghost"');
-    expect((await run('line remove', ['datamodel'], s)).output).toContain('✓ datamodel removed');
+    await expect(run('remove', ['featuremodel'], s)).rejects.toThrow(/part of every line/);
+    expect((await run('add', ['ghost'], s).catch((e) => String(e)))).toContain('No metamodel "ghost"');
+    expect((await run('remove', ['datamodel'], s)).output).toContain('✓ datamodel removed');
     expect(JSON.parse(fs.readFileSync(path.join(lineDir, 'spl.json'), 'utf8')).metamodels).not.toHaveProperty(mm.location);
   });
 
@@ -277,19 +277,19 @@ describe('commands', () => {
     const broken = createLocalPackage({ workdir, kind: 'metamodel', name: 'broken' });
     write(path.join(broken.dir, 'grammars', 'broken.langium'), 'grammar Broken\nentry Model: this is not langium;\n');
     const s = session();
-    await run('line new', ['stations', '--project', '--local'], s);
+    await run('ln new', ['stations', '--project', '--local'], s);
     const file = path.join(workdir, 'stations', 'spl.json');
     const before = fs.readFileSync(file, 'utf8');
-    await expect(run('line add', ['broken'], s)).rejects.toThrow(/✗ They do not fit together/);
+    await expect(run('add', ['broken'], s)).rejects.toThrow(/✗ They do not fit together/);
     expect(fs.readFileSync(file, 'utf8')).toBe(before);
   });
 
-  it('line new --project makes the line with the metamodels that fit, and fails naming the ones that do not', async () => {
+  it('ln new --project makes the line with the metamodels that fit, and fails naming the ones that do not', async () => {
     const { mm } = seedWorkspace();
     const broken = createLocalPackage({ workdir, kind: 'metamodel', name: 'broken' });
     write(path.join(broken.dir, 'grammars', 'broken.langium'), 'grammar Broken\nentry Model: this is not langium;\n');
     const s = session();
-    const said = await run('line new', ['stations', '--project', '--metamodels', 'broken,datamodel', '--local'], s).then(() => 'did not fail', (e) => String(e));
+    const said = await run('ln new', ['stations', '--project', '--metamodels', 'broken,datamodel', '--local'], s).then(() => 'did not fail', (e) => String(e));
     expect(said).toContain('Created stations (a project)');
     expect(said).toContain('✗ broken:');
     expect(said).toContain('✓ datamodel added');
@@ -301,23 +301,23 @@ describe('commands', () => {
 
   it('make each kind of line, and refuse a mix of kinds', async () => {
     const s = session();
-    await run('line new', ['a', '--kind', 'plain', '--local'], { ...s });
-    await run('line new', ['b', '--kind', 'project', '--local'], { ...s });
-    await run('line new', ['c', '--local'], { ...s });
+    await run('ln new', ['a', '--kind', 'plain', '--local'], { ...s });
+    await run('ln new', ['b', '--kind', 'project', '--local'], { ...s });
+    await run('ln new', ['c', '--local'], { ...s });
     const kind = (n: string) => JSON.parse(fs.readFileSync(path.join(workdir, n, 'spl.json'), 'utf8')).kind;
     expect([kind('a'), kind('b'), kind('c')]).toEqual(['plain', 'project', 'modular']);
 
-    await expect(run('line new', ['d', '--plain', '--project', '--local'], session())).rejects.toThrow(/one kind/);
-    await expect(run('line new', ['d', '--project', '--modules', 'auth', '--local'], session())).rejects.toThrow(/Only a line made of modules has modules/);
-    await expect(run('line new', ['d', '--kind', 'modular', '--metamodels', 'datamodel', '--local'], session())).rejects.toThrow(/one kind/);
-    await expect(run('line new', ['d', '--kind', 'other', '--local'], session())).rejects.toThrow(/--kind is one of/);
+    await expect(run('ln new', ['d', '--plain', '--project', '--local'], session())).rejects.toThrow(/one kind/);
+    await expect(run('ln new', ['d', '--project', '--modules', 'auth', '--local'], session())).rejects.toThrow(/Only a line made of modules has modules/);
+    await expect(run('ln new', ['d', '--kind', 'modular', '--metamodels', 'datamodel', '--local'], session())).rejects.toThrow(/one kind/);
+    await expect(run('ln new', ['d', '--kind', 'other', '--local'], session())).rejects.toThrow(/--kind is one of/);
     expect(fs.existsSync(path.join(workdir, 'd'))).toBe(false);
   });
 
   it('refuse to work on a line that is not made of modules', async () => {
     const s = session();
-    await run('line new', ['plain', '--kind', 'plain', '--local'], s); // a classic line, and the session is in it
-    await expect(run('line remove', ['monitoring'], s)).rejects.toThrow(/plain is a plain line: it has no modules or metamodels to remove/);
-    await expect(run('line add', ['monitoring'], s)).rejects.toThrow(/plain line/);
+    await run('ln new', ['plain', '--kind', 'plain', '--local'], s); // a classic line, and the session is in it
+    await expect(run('remove', ['monitoring'], s)).rejects.toThrow(/plain is a plain line: it has no modules or metamodels to remove/);
+    await expect(run('add', ['monitoring'], s)).rejects.toThrow(/plain line/);
   });
 });

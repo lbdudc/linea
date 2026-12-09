@@ -144,14 +144,14 @@ for (const host of hosts) {
       const other = workspace();
       const line = createLocalModularLine({ workdir: other, name: 'gis' });
       const session = { cwd: line.dir };
-      const added = await run('line add', [running.location('draw')], other, session);
+      const added = await run('add', [running.location('draw')], other, session);
       expect(added).toMatch(/draw added.*1 module.*3 metamodel/);
 
       const view = await getLocalLineModules(other, line.dir);
       expect(Object.keys(view.modules)).toEqual([running.location('draw')]);
       expect(view.packages.map((p) => p.name).sort()).toEqual(['common', 'draw', 'featuremodel', 'shapes']);
 
-      expect(await run('line remove', [running.location('draw')], other, session)).toMatch(/removed/);
+      expect(await run('remove', [running.location('draw')], other, session)).toMatch(/removed/);
     });
 
     it('does not use a package from where it is not trusted', async () => {
@@ -159,7 +159,7 @@ for (const host of hosts) {
       process.env['LINEA_TRUSTED_NAMESPACES'] = 'somewhere-else, github:somebody-else';
       const other = workspace();
       const line = createLocalModularLine({ workdir: other, name: 'gis' });
-      const out = await run('line add', [running.location('draw')], other, { cwd: line.dir }).catch((e: Error) => e.message);
+      const out = await run('add', [running.location('draw')], other, { cwd: line.dir }).catch((e: Error) => e.message);
       expect(out).toMatch(/outside the trusted namespaces/);
     });
   });

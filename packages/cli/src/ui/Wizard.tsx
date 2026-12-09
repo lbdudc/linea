@@ -8,7 +8,7 @@ import { theme } from './theme.js';
 import { toneColor } from './Dialog.js';
 
 /**
- * The guided way to make a line, a module or a metamodel (`line new` with no name): the kind (as in the web interface), the name, what
+ * The guided way to make a line, a module or a metamodel (`ln new` with no name): the kind (as in the web interface), the name, what
  * it is made of or needs (with the dependency graph drawn as you choose), and a review that ends in the command it runs, so that
  * the next one can be typed. Esc goes back a step (and out of the first).
  */
@@ -72,7 +72,7 @@ export function Wizard(props: {
   const toggle = (value: string) => setChosen((c) => (c.includes(value) ? c.filter((v) => v !== value) : [...c, value]));
   const command = (): string => {
     const list = chosen().join(',');
-    if (props.mode === 'spl') return `line new ${name()} --kind ${kind()}${chosen().length ? ` --${kind() === 'modular' ? 'modules' : 'metamodels'} ${list}` : ''}`;
+    if (props.mode === 'spl') return `ln new ${name()} --kind ${kind()}${chosen().length ? ` --${kind() === 'modular' ? 'modules' : 'metamodels'} ${list}` : ''}`;
     if (props.mode === 'product') return `product new ${name()}${chosen().length ? ` --features ${list}` : ''}`;
     return `${props.mode} new ${name()}${chosen().length ? ` --requires ${list}` : ''}`;
   };

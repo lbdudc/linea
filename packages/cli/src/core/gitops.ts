@@ -89,7 +89,7 @@ export const credentialOptions = (url: string): string[] => credentialOptionsWit
 /** The same, kept in the repository's own config, so `git pull/push` there find the token as well. */
 export const configureCredentials = (dir: string, url: string): void => configureCredentialsWith(dir, url, helperCommand());
 
-/** Where on the git host a package of the workspace comes from (`module get` wrote it in its origin), as a location: `gitlab:group/project`. */
+/** Where on the git host a package of the workspace comes from (`get` wrote it in its origin), as a location: `gitlab:group/project`. */
 export function hostLocationOf(dir: string): string | undefined {
   const origin = readOrigin(dir);
   if (!origin?.webUrl || (origin.provider !== 'gitlab' && origin.provider !== 'github')) return undefined;

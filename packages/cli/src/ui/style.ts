@@ -35,7 +35,7 @@ const GLYPHS: Record<string, { glyph: Tone; rest: Tone }> = {
   '…': { glyph: 'faint', rest: 'dim' },
 };
 
-/** Where a line is, in `line list`: what it is called and where it is share the colour of the place. */
+/** Where a line is, in `ln list`: what it is called and where it is share the colour of the place. */
 const whereTone = (place: string): Tone => (place.startsWith('here +') ? 'ok' : place === 'here only' ? 'warn' : 'info');
 
 export function parseLine(line: string): Part[] {
@@ -77,7 +77,7 @@ export function brief(summary: string): string {
 
 const rgb = (hex: string): string => `${parseInt(hex.slice(1, 3), 16)};${parseInt(hex.slice(3, 5), 16)};${parseInt(hex.slice(5, 7), 16)}`;
 
-/** The same colours for a terminal that is not the window (`linea line list`): ANSI, one line at a time. Unchanged when `on` is false. */
+/** The same colours for a terminal that is not the window (`linea ln list`): ANSI, one line at a time. Unchanged when `on` is false. */
 export function colorize(text: string, on: boolean): string {
   if (!on) return text;
   const ESC = String.fromCharCode(27);

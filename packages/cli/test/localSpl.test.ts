@@ -21,7 +21,7 @@ describe('a plain line whose feature model is edited by hand', () => {
   it('check composes it anew, so fm show and product features see the new features; a broken file is said', async () => {
     const workdir = tmpDir();
     const session = makeSession(workdir);
-    await run(session, 'line new', 'milps', '--plain', '--local');
+    await run(session, 'ln new', 'milps', '--plain', '--local');
     const lineDir = session.cwd!;
     await run(session, 'product new', 'tienda');
 
@@ -40,7 +40,7 @@ describe('a plain line whose feature model is edited by hand', () => {
   it('fm show, fm analyze and product features see the file as it is now, with no check in between; a broken file is said', async () => {
     const workdir = tmpDir();
     const session = makeSession(workdir);
-    await run(session, 'line new', 'milps', '--plain', '--local');
+    await run(session, 'ln new', 'milps', '--plain', '--local');
     const lineDir = session.cwd!;
     await run(session, 'product new', 'tienda');
     const file = path.join(lineDir, 'models', 'featuremodel.featuremodel');
@@ -65,13 +65,13 @@ describe('a plain line whose feature model is edited by hand', () => {
   }, 30_000);
 });
 
-describe('line new, product new and generate', () => {
+describe('ln new, product new and generate', () => {
   it('derives a real product with deriveProduct, produces the expected file tree, and touches no network', async () => {
     const workdir = tmpDir();
     const session = makeSession(workdir);
 
     // a line, and the session is in it
-    expect(await run(session, 'line new', 'Shop', '--kind', 'plain', '--local')).toContain('Created Shop');
+    expect(await run(session, 'ln new', 'Shop', '--kind', 'plain', '--local')).toContain('Created Shop');
     const lineDir = session.cwd!;
     expect(lineDir).toBe(path.join(workdir, 'Shop'));
 
@@ -193,30 +193,30 @@ describe('line new, product new and generate', () => {
 });
 
 describe('looking at a line never needs the network', () => {
-  it('line list --local, line show, fm show and product list', async () => {
+  it('ln list --local, ln show, fm show and product list', async () => {
     const workdir = tmpDir();
     const session = makeSession(workdir, { local: true });
     await newPlainLine(session, 'Solo');
-    expect(await run(session, 'line list')).toContain('Solo');
-    expect(await run(session, 'line show')).toContain('Line: Solo (plain)');
+    expect(await run(session, 'ln list')).toContain('Solo');
+    expect(await run(session, 'ln show')).toContain('Line: Solo (plain)');
     expect(await run(session, 'fm show')).toContain('features');
     expect(await run(session, 'product list')).toContain('No products');
     expect(network.calls()).toBe(0);
   });
 });
 
-describe('line delete', () => {
+describe('ln delete', () => {
   it('asks to be told the name, deletes with it, and moves out of the folder it deleted', async () => {
     const workdir = tmpDir();
     const session = makeSession(workdir);
     const lineDir = await newPlainLine(session, 'Doomed');
 
-    expect(await run(session, 'line delete')).toContain('Run it again with --yes: line delete Doomed --yes');
+    expect(await run(session, 'ln delete')).toContain('Run it again with --yes: ln delete Doomed --yes');
     // --yes alone is not enough to delete whatever folder you happen to be in
-    expect(await run(session, 'line delete', '--yes')).toContain('Run it again with --yes: line delete Doomed --yes');
+    expect(await run(session, 'ln delete', '--yes')).toContain('Run it again with --yes: ln delete Doomed --yes');
     expect(fs.existsSync(lineDir)).toBe(true);
 
-    expect(await run(session, 'line delete', 'Doomed', '--yes')).toContain('Deleted "Doomed" from this machine');
+    expect(await run(session, 'ln delete', 'Doomed', '--yes')).toContain('Deleted "Doomed" from this machine');
     expect(fs.existsSync(lineDir)).toBe(false);
     expect(session.cwd).toBe(workdir);
     expect(network.calls()).toBe(0);

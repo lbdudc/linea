@@ -12,7 +12,7 @@ linea check                       # do the modules fit? do the products' models?
 linea push -m "Add reports"       # checks, commits, pushes a branch and opens the merge/pull request
 linea open --web                  # the same line in the web interface
 linea view src/app.tsx            # any file, with its syntax highlighted
-linea line graph                   # what the line uses, drawn
+linea ln show --tab graph        # what the line uses, drawn
 ```
 
 Every command works in two ways, with the same words: as `linea <command>` in a shell (scripts, CI), and as `<command>` (or
@@ -37,24 +37,24 @@ From a checkout of [lbdudc/linea](https://github.com/lbdudc/linea): `npm install
 | **configure products** | `product new shop --features A,B` → `product show shop` → `open shop:datamodel` → `check shop` → `generate shop` |
 | **write modules or metamodels** | `module new auth` → edit → `check auth` → `module publish auth --bump minor --to my-group`; to change one that exists: `get github:acme/auth` |
 | **use LINEA from CI** | `linea --json check` (exit code 1 when something does not fit) |
-| **make a project of metamodels** | `line new stations --project --metamodels datamodel` → `line add sensors` → `product new shop` → `open shop:datamodel` → `check shop` |
-| **start on your laptop** | `mode offline` → `line new gis` → `module list --remote` → `line add github:acme/auth` → (later) `mode server`, `login`, `push` uploads it to LINEA |
+| **make a project of metamodels** | `ln new stations --project --metamodels datamodel` → `add sensors` → `product new shop` → `open shop:datamodel` → `check shop` |
+| **start on your laptop** | `mode offline` → `ln new gis` → `module list --remote` → `add github:acme/auth` → (later) `mode server`, `login`, `push` uploads it to LINEA |
 
 ## Where you are decides what is meant
 
 Like `git`, a command acts on what the current folder is:
 
 - inside a **product** (`gis-apps/shop`): `check`, `generate`, `product show`, `open`… are about that product;
-- inside an **line** (`gis-apps`): about the line, and `status`, `get`, `push` also take its products along;
-- inside a **module or metamodel** folder: `check`, `module publish`… are about that package.
+- inside a **line** (`gis-apps`): about the line, and `status`, `get`, `push` also take its products along;
+- inside a **module or metamodel** folder: `check`, `get`, `status`, `push`, `module publish`… are about that package.
 
-Anywhere else, name what you mean (`check shop`, `open auth`, `product show shop`), or move there: in a shell with your own `cd`, in the
+Anywhere else, name what you mean (`check shop`, `open auth`, `show shop`; a name that is of more than one thing is refused, saying which there are), or move there: in a shell with your own `cd`, in the
 window with `cd <spl>` (`cd gis-apps`, `cd shop`: the names, not paths).
 
 A **workspace** is a folder (`linea init`) with `modules/` and `metamodels/` next to your lines, the way the modules a line uses are looked
 for. Nothing has to be put in it first: a new line takes the feature metamodel from the git host (`gitlab:linea/metamodels/featuremodel`,
-or `LINEA_FEATURE_METAMODEL`) unless the workspace has its own `metamodels/featuremodel` (a copy of the host's, from `metamodel get`, is still named
-by its place on the host, so it is the same one the modules of the host ask for), and `line add <name>` (or `line add gitlab:…`) uses any module or
+or `LINEA_FEATURE_METAMODEL`) unless the workspace has its own `metamodels/featuremodel` (a copy of the host's, from `get`, is still named
+by its place on the host, so it is the same one the modules of the host ask for), and `add <name>` (or `add gitlab:…`) uses any module or
 metamodel of the host. `linea config workspace <folder>` sets the default one; standing in a workspace uses it.
 
 ## Between LINEA and your machine: two verbs
@@ -65,9 +65,9 @@ metamodel of the host. `linea config workspace <folder>` sets the default one; s
 - **`push`** sends things up: it checks, commits, pushes a branch and opens the merge/pull request. If the line was made here and LINEA
   does not have it yet, `push` uploads it first.
 
-And what you create goes where you are working: in **server mode**, signed in, `line new` makes the line **on LINEA and brings it to your
+And what you create goes where you are working: in **server mode**, signed in, `ln new` makes the line **on LINEA and brings it to your
 folder**, and `product new`, inside a line that is on LINEA, makes the product there and brings it into the line's folder. **Offline**
-it is made only here (`push` uploads it later). `line list` shows both sides in one list: *here + LINEA*, *here only*, *LINEA only*.
+it is made only here (`push` uploads it later). `ln list` shows both sides in one list: *here + LINEA*, *here only*, *LINEA only*.
 
 Changing something that LINEA has is always the same loop: `get` it, change it in your folder, `push` it. That is why there is no
 `rename`, `delete` or `update` of things on the server from here: do those in the web interface, and `get` the result.
@@ -78,7 +78,7 @@ linea is always in one of two modes, and it tells you which wherever you look:
 
 | Mode | What it means | Shown as |
 |---|---|---|
-| **server** | works with the LINEA server and the remotes it has: your lines there, `push`, pipelines, `line new` on LINEA | `● server linea.example.org · GitLab as ana` |
+| **server** | works with the LINEA server and the remotes it has: your lines there, `push`, pipelines, `ln new` on LINEA | `● server linea.example.org · GitLab as ana` |
 | **offline** | this machine only: lines in folders, `generate` here, nothing asks the server | `○ offline · this machine only` |
 
 `◐ server … · not signed in` means the server is wanted but there is no sign-in (`login`), and `◐ … session expired` that it has to be
@@ -90,8 +90,8 @@ prints on stderr before it runs (never with `--json`, and never on stdout, so sc
 - **linea never switches by itself.** A command that needs the server says so offline (`✗ product logs needs the LINEA server, and linea
   is offline … Switch: mode server`); in server mode with no sign-in, only what needs LINEA refuses and says `login` (or `--offline`): the server's commands
   (`admin`, `remote`, `product logs`…), `get` of a line that is not here, `push` of a line or product made here. What does not need it
-  works here and says so: `line new` and `product new` make it here (`push`, after `login`, makes it on LINEA and uploads it; `status`
-  and `product list` say *not on LINEA yet* meanwhile), `get` of a line that is here updates it with git, and `line list`, `module list`, `metamodel list` and `product show`
+  works here and says so: `ln new` and `product new` make it here (`push`, after `login`, makes it on LINEA and uploads it; `status`
+  and `product list` say *not on LINEA yet* meanwhile), `get` of a line that is here updates it with git, and `ln list`, `module list`, `metamodel list` and `product show`
   show what is here (`login` adds what LINEA says). If the server cannot be reached, it says so and suggests `mode offline`.
 - Commands about folders (`check`, `fm`, `generate`, `open`, `product list`…) work in both modes.
 
@@ -154,9 +154,9 @@ or `git pull` inside it works too, and no token is written into any repository.
 
 ## Commands
 
-`linea help` lists them, `linea help <command>` explains one (`help product`, `help line new`).
+`linea help` lists them, `linea help <command>` explains one (`help product`, `help ln new`).
 Anything marked `local` or `cloud` works only there.
-A command does the same, and fails with the same message, in the window and as `linea <command>` (`/line list` works in both).
+A command does the same, and fails with the same message, in the window and as `linea <command>` (`/ln list` works in both).
 A flag the command does not have is refused, with the nearest one it has.
 
 ### Get started
@@ -166,16 +166,16 @@ A flag the command does not have is refused, with the nearest one it has.
 | `login`, `logout`, `whoami` | the server and the git host (cloud) |
 | `config [workspace\|editor\|server] [value]` | the settings |
 | `init [folder]` | make a folder a workspace |
-| `cd [name]` | in the window: move into a line, a product, a module or a metamodel **by its name** (a product of the line you are in first, then a line of your workspace); `cd ..` goes up, `cd` alone to the workspace. Tab completes the names. A shell has its own `cd` |
+| `cd [name]` | in the window: move into a line, a product, a module or a metamodel **by its name** (a product of the line you are in, a line, a module or a metamodel of your workspace; when a name is of more than one, it says so and you go by its folder: `cd ./shop`); `cd ..` goes up, `cd` alone to the workspace. Tab completes the names. A shell has its own `cd` |
 | `doctor [--online]` | check that everything is in place |
 
 ### LINEA ⇄ your machine
 
 | | |
 |---|---|
-| `get [line[:product] \| gitlab:group/project \| https://host/group/project] [--products all\|none\|a,b] [--dir folder]` | bring a line and its products (real git clones; the products sit inside the line's folder), or update what you have: with no name, the module or metamodel you are in, the line (and products) you are in, or at the workspace every line and every copy of a module or metamodel (fast-forward only). A line can be named by where its repository is, too; a place that is not one of your lines is taken as a module or metamodel. Tab after `get ` completes the lines LINEA has, marking which you already have; after `get gitlab:` or `get https://`, where your lines and the packages of the host are |
+| `get [line[:product] \| module \| metamodel \| gitlab:group/project \| https://host/group/project] [--line\|--module\|--metamodel] [--products all\|none\|a,b] [--dir folder]` | bring a line and its products (real git clones; the products sit inside the line's folder), or a module or metamodel of the host, or update what you have: with no name, the module or metamodel you are in, the line (and products) you are in, or at the workspace every line and every copy of a module or metamodel (fast-forward only). A line can be named by where its repository is, too; a place that is not one of your lines is taken as a module or metamodel. Tab after `get ` completes the lines LINEA has, marking which you already have, then the modules and metamodels; after `get gitlab:` or `get https://`, where your lines and the packages of the host are |
 | `status [--fetch]` | branch, changes and what to push or get: for the line you are in and its products, the module or metamodel you are in, or at the workspace every copy `get` updates |
-| `push [-m message] [--direct] [--no-check]` | check, commit, push a branch `linea/<you>/<what>` and open the merge/pull request. A line made here is uploaded first. `--direct` pushes to the default branch |
+| `push [-m message] [--direct] [--no-check]` | check, commit, push a branch `linea/<you>/<what>` and open the merge/pull request: of the product you are in; of the line you are in and its products (a line made here is uploaded first); of the module or metamodel you are in, to its own repository (one made here has none: `module publish` puts it on the host); at the workspace, of every line. `--direct` pushes to the default branch |
 | `open [what] [--editor name] [--print]` | the line (as a VS Code workspace with its modules), a product, `shop:datamodel`, `fm`, a module, a path |
 | `open --web`, `open --repo` | the same thing in the LINEA web interface, or on the GitLab/GitHub page |
 | `open --folder`, `--terminal`, `--path` | show it in the file manager, open a terminal in it, copy its path |
@@ -187,12 +187,14 @@ Names that were folded into others (`clone`, `pull`, `link`, `web`, `repo`, `bro
 
 | | |
 |---|---|
-| `line graph [spl] [--tree]` | what the line uses and who requires what, drawn as boxes (or a tree): the same graph as the web interface's composition view |
-| `line list`, `line show [line]` | your lines, here and on LINEA in one list, one row each (name, where it is, version), coloured by where each is (green: here and on LINEA, yellow: only here, cyan: only on LINEA); what one is made of (for one of modules: the modules it names and what they bring in), its products, and whether LINEA has it |
-| `line new [name] [--kind modular\|project\|plain] [--modules a,b] [--metamodels a,b] [--offline]` | made of modules by default; `--plain` is the classic kind (a feature model and nothing else: the data model and the sensors are metamodels of modules). In server mode, signed in, it is made on LINEA (on the remote you work on) and comes to your folder; offline (or `--offline`), or not signed in, it is made here and says so |
-| `line add <module\|metamodel> [range] [--workspace]`, `line remove <module\|metamodel>` | choose the modules of a line of modules, or the metamodels of a project. A name (`line add gismodel`) is looked for on the git host first (GitLab or GitHub, whichever you are signed in to) and pinned to its latest major, then in your workspace; `--workspace` takes your copy (one you are working on: LINEA cannot use it until it is published). A location (`gitlab:group/project`, `github:owner/repo`) is used as it is. Signed out, with a revoked token or with no network, a module or metamodel of the host that is in your workspace (`module get`, `metamodel get` put it there) is read from that copy, with the versions the host published as the copy's tags `vX.Y.Z` have them (not the folder as it is now, which may be ahead), and named by its location on the host, so the line still works and LINEA can use it after `push`; one that is not in your workspace says so (signed in, `module get <location>` or `metamodel get <location>` brings it). What they need comes with them, and nothing is kept unless it checks out. `line remove` takes the name or the location. The feature metamodel cannot be removed. On a line that is on LINEA too, signed in, the change is made there as well (as the web makes it: LINEA commits it to the line's repository on GitLab or GitHub) and your copy follows; if LINEA refuses it, nothing changes here either, and a package that is only in your workspace is refused until it is published. Signed out or with `--offline` it is made here only, and `push` sends it |
-| `line update [module]` | take the newest versions the ranges allow and pin them in `linea.lock.json`; on a line that is on LINEA too, there as well (as `line add`) |
-| `line delete <spl> --yes` | delete it from this machine (irreversible, products included); LINEA keeps its own copy |
+| `ln list`, `ln show [line] [--tab overview\|products\|modules\|model\|graph]` | your lines, here and on LINEA in one list, one row each (name, where it is, version), coloured by where each is (green: here and on LINEA, yellow: only here, cyan: only on LINEA); what one is made of (for one of modules: the modules it names and what they bring in), its products, and whether LINEA has it |
+| `ln new [name] [--kind modular\|project\|plain] [--modules a,b] [--metamodels a,b] [--offline]` | made of modules by default; `--plain` is the classic kind (a feature model and nothing else: the data model and the sensors are metamodels of modules). In server mode, signed in, it is made on LINEA (on the remote you work on) and comes to your folder; offline (or `--offline`), or not signed in, it is made here and says so |
+| `add <module\|metamodel> [range] [--workspace]`, `remove <module\|metamodel>` | choose the modules of a line of modules, or the metamodels of a project. A name (`add gismodel`) is looked for on the git host first (GitLab or GitHub, whichever you are signed in to) and pinned to its latest major, then in your workspace; `--workspace` takes your copy (one you are working on: LINEA cannot use it until it is published). A location (`gitlab:group/project`, `github:owner/repo`) is used as it is. Signed out, with a revoked token or with no network, a module or metamodel of the host that is in your workspace (`get` puts it there) is read from that copy, with the versions the host published as the copy's tags `vX.Y.Z` have them (not the folder as it is now, which may be ahead), and named by its location on the host, so the line still works and LINEA can use it after `push`; one that is not in your workspace says so (signed in, `get <location>` brings it). What they need comes with them, and nothing is kept unless it checks out. `remove` takes the name or the location. The feature metamodel cannot be removed. On a line that is on LINEA too, signed in, the change is made there as well (as the web makes it: LINEA commits it to the line's repository on GitLab or GitHub) and your copy follows; if LINEA refuses it, nothing changes here either, and a package that is only in your workspace is refused until it is published. Signed out or with `--offline` it is made here only, and `push` sends it |
+| `ln show [line] --tab graph [--tree] [--no-metamodels]` | what the line uses and who requires what, drawn as boxes (or a tree): the same graph as the web interface's composition view |
+| `update [module]` | take the newest versions the ranges allow and pin them in `linea.lock.json`; on a line that is on LINEA too, there as well (as `add`) |
+| `ln delete <spl> --yes` | delete it from this machine (irreversible, products included); LINEA keeps its own copy |
+| `delete <name> --yes` | delete the line, product, module or metamodel you name from this machine (irreversible; LINEA keeps its own copy); a name of more than one is refused with which to use (`ln delete`, `product delete`, `module delete`, `metamodel delete`) |
+| `show [name] [--tab name]` | the page of what you are in, or of the line, product, module or metamodel you name; a name of more than one is refused with which to use (`ln show`, `product show`, `module show`, `metamodel show`) |
 | `check [line\|product\|module\|metamodel]` | a line (its modules fit), a product (its models and features fit) or a package, by what you name or where you are |
 | `fm show\|analyze [--metric name]` | the feature model (to change it: `open fm`) |
 | `product new <name> [--features A,B] [--from spec.json] [--offline]` | a product; in a line that is on LINEA, signed in, it is made there and comes into the folder; signed out or offline it is made here, the line's git leaves it out, and `push` (signed in) makes it on LINEA and uploads it. In a line made here it is made here, and `push` uploads it with the line. For a line of modules it starts with a model of each metamodel it needs |
@@ -208,15 +210,13 @@ Names that were folded into others (`clone`, `pull`, `link`, `web`, `repo`, `bro
 
 | | |
 |---|---|
-| `module list [search] [--remote]` | those of your workspace and of your git host side by side, like `line list`: one row each, name, where it is (*here + GitLab*, *here only*, *GitLab only*) and version; `--remote` only the host, `--offline` only the workspace (`module show` has the rest; `--json` everything) |
-| `module show <name\|location>` | versions, what it requires and offers, and which lines use it |
+| `module list [search] [--remote]` | those of your workspace and of your git host side by side, like `ln list`: one row each, name, where it is (*here + GitLab*, *here only*, *GitLab only*) and version; `--remote` only the host, `--offline` only the workspace (`module show` has the rest; `--json` everything) |
+| `module show <name\|location> [--tab summary\|requires\|files\|usedby\|graph]` | versions, what it requires and offers, and which lines use it; `--tab graph [--tree] [--no-metamodels]` draws what it requires (only for one of your workspace) |
 | `module new [name] [--requires a,b]` | make one in your workspace, needing the modules and metamodels you name. In the window, `module new` alone guides you |
-| `get gitlab:group/project \| github:owner/repo` | get one of the host to change it (a module or a metamodel, whichever it is) |
-| `module get <name\|location>`, `metamodel get <name\|location>` | the same, by name too (`module get map-viewer-component`): the name is looked for on the git host, even one with no version published yet; one already in your workspace is not cloned again: it is updated (one made here has nothing to update it from) |
-| `module check [name]` | check it on its own, as the registry does before publishing |
+| `get <name> [--line\|--module\|--metamodel]`, `get gitlab:group/project \| github:owner/repo` | get one of the host to change it, by name (`get map-viewer-component`) or by location. A name that is not a line is looked for in your workspace and then on the git host, even one with no version published yet; when a line, a module or a metamodel share it, `get` says so and `--line`, `--module` or `--metamodel` says which. One already in your workspace is not cloned again: it is updated (one made here has nothing to update it from) |
+| `check [name]` | check it on its own, as the registry does before publishing |
 | `module publish [name] [--bump patch\|minor\|major] [--to group-or-owner] [--dry-run]` | check, raise the version, and publish it as a tag `vX.Y.Z` |
-| `module publish --all --to <group or owner>` | publish every module of the workspace (`metamodel publish --all` for the metamodels) |
-| `module graph [name]`, `metamodel graph [name]` | what it requires, drawn, and which lines use it |
+| `publish [name]`, `publish --all --to <group or owner>` | the same for the module or metamodel you are in or name (when a module and a metamodel share the name, it says to use `module publish` or `metamodel publish`); `--all` publishes every module and metamodel of the workspace |
 
 `metamodel …` is the same list. A package is used from a line by its location, `gitlab:group/project` or `github:owner/repo`;
 `--remote` shows what is on the host.
@@ -230,7 +230,7 @@ Names that were folded into others (`clone`, `pull`, `link`, `web`, `repo`, `bro
 - `--json` prints data instead of text (`status`, `check`, `module list`, `doctor`…); `--offline` says no server for one command (`LINEA_MODE=offline` for the whole run). The line that says where a command of the server worked goes to stderr.
 - The exit code is `0` when it worked, `1` when it did not or a check found problems, `2` when the command was used wrong.
 - Normal output goes to stdout, errors and notes to stderr.
-- A command gives the same result in a shell as in the window (`linea line list` and `line list`). What only moves or draws the window differs: `cd`, `clear` and `exit` are refused in a shell (exit code 2, saying what to do there), `help` leaves them out; `view` prints the file instead of the code panel; `show`, `fm show` and the graphs print their text instead of a panel; `line new`, `product new`, `module new` and `metamodel new` with no name ask for one instead of the guide; and a command that leaves you in a folder (`get`, `line new`) says `cd <folder>` first.
+- A command gives the same result in a shell as in the window (`linea ln list` and `ln list`). What only moves or draws the window differs: `cd`, `clear` and `exit` are refused in a shell (exit code 2, saying what to do there), `help` leaves them out; `view` prints the file instead of the code panel; `show`, `fm show` and the graphs print their text instead of a panel; `ln new`, `product new`, `module new` and `metamodel new` with no name ask for one instead of the guide; and a command that leaves you in a folder (`get`, `ln new`) says `cd <folder>` first.
 
 ```bash
 linea --json check || exit 1
@@ -243,7 +243,7 @@ linea module publish --bump patch --to my-group
   check out is not sent (`--no-check` overrides it).
 - **`generate` is local.** It writes into the product's folder and bumps its version; `push` sends it. `generate --remote` is the one
   that runs on LINEA, from what LINEA has: push first. `--preview` and `--zip` refuse to write into a workspace or line folder.
-- **Deleting is local too.** `line delete`, `product delete`, `module delete` and `metamodel delete` remove the folder from this machine
+- **Deleting is local too.** `ln delete`, `product delete`, `module delete` and `metamodel delete` remove the folder from this machine
   (only with `--yes`; without it they say what would go and exit 1) and say that LINEA still has its copy.
   The feature model of a line made of modules is composed from its modules: it is read-only. Change the file of a plain line with `open fm`.
 - **Not committed by the CLI**: `.linea/origin.json` (where a copy came from), `.linea/composed-model.uvl` (a cache) and the
@@ -267,11 +267,11 @@ Names allow `[a-zA-Z0-9_.-]`, versions must be `x.y.z`, and the selection is val
 ## The window
 
 `linea` on its own opens it. It starts with a panel that says where you are (the line, product or package of the folder, its branch and
-what is waiting to be pushed) and the few commands worth running *there*: outside a line it offers `line list`, `get` and `line new`; inside
+what is waiting to be pushed) and the few commands worth running *there*: outside a line it offers `ln list`, `get` and `ln new`; inside
 one with changes, `push` comes first; inside a product, `open`, `product show`, `check`. The same suggestions order the menu and the top
 of `help`.
 
-Commands are plain text (`get gis-apps`, `line list`); a leading `/` is optional. Start typing and the menu follows the first word,
+Commands are plain text (`get gis-apps`, `ln list`); a leading `/` is optional. Start typing and the menu follows the first word,
 with the suggested commands first and what each does *right now*; `/` on its own shows the whole menu.
 
 | | |
@@ -282,7 +282,7 @@ with the suggested commands first and what each does *right now*; `/` on its own
 | Esc | close the menu; a second Esc clears the line |
 | Ctrl+U, Ctrl+W | clear the line, delete the last word |
 | Ctrl+R | search the commands you typed before (kept in `~/.linea/history`, never one with a token or password) |
-| `-` | the flags of the command, and the values of a flag that has a few (`--kind `) |
+| `-` | the flags of the command, then the ones every command takes (`--json`, `--offline` where it works on this machine, `--help`), and the values of a flag that has a few (`--kind `) |
 | Ctrl+L | clear the screen |
 | Ctrl+C | quit |
 
@@ -291,12 +291,12 @@ commands act on.
 
 ### Creating things, guided
 
-In the window, `line new`, `module new` and `metamodel new` with **no name** open a short wizard: the kind of line (modular, project or
+In the window, `ln new`, `module new` and `metamodel new` with **no name** open a short wizard: the kind of line (modular, project or
 plain, as in the web interface), the name, what it is made of or needs (a checklist you filter by typing; **Tab** chooses, and the
 dependency graph is redrawn as you choose), and a review that ends in the command it runs, so the next one can be typed:
 
 ```
-line new gis --kind modular --modules auth,maps
+ln new gis --kind modular --modules auth,maps
 ```
 
 ## Syntax highlighting
@@ -314,13 +314,17 @@ One way to do each thing. The old names answer with where they went.
 |---|---|
 | `browse`, `web`, `repo`, `reveal`, `copy`, `terminal` | `open --web`, `--repo`, `--folder`, `--path`, `--terminal` |
 | `server <url>` | `config server <url>` |
-| `publish <group>` | `module publish --all --to <group>` (and `metamodel publish --all …`) |
+| `publish <group>` | `publish --all --to <group>` |
 | `fm metric <name>`, `fm edit` | `fm analyze --metric <name>`, `open fm` |
 | `reconcile …`, `namespaces` | `admin reconcile …`, `admin namespaces` |
-| `spl …` | `line …` |
-| `line modules`, `product models`, `product conflicts` | `line show`, `product show` |
+| `spl …`, `line …` | `ln …` |
+| `ln check`, `ln open`, `ln get`, `ln push`, `ln status`, `product check`, `product open`, `product generate`, `product push`, `product status`, `module open`, `metamodel open` | `check`, `open`, `get`, `push`, `status`, `generate` (they take the name, or act on where you are) |
+| `module get`, `metamodel get`, `module check`, `metamodel check` | `get <name>` (`--module`/`--metamodel` if names repeat), `check <name>` |
+| `ln add`, `ln remove`, `ln update` | `add`, `remove`, `update` (in the line you are in) |
+| `ln graph`, `module graph`, `metamodel graph` | `ln show --tab graph`, `module show <name> --tab graph`, `metamodel show <name> --tab graph` |
+| `line modules`, `product models`, `product conflicts` | `ln show`, `product show` |
 | `product update <product> <spec.json>` | `product features` |
-| `clone`, `pull`, `link`, `module clone`, `metamodel clone`, `profile`, `online`, `offline` | `get`, `get`, `push`, `module get`, `metamodel get`, `remote`, `mode server`, `mode offline` |
+| `clone`, `pull`, `link`, `module clone`, `metamodel clone`, `profile`, `online`, `offline` | `get`, `get`, `push`, `get`, `get`, `remote`, `mode server`, `mode offline` |
 
 `<command> --help` explains any command (before it asks you to sign in); a mistyped command, verb or flag says the nearest one.
 

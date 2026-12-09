@@ -140,7 +140,7 @@ export function tipsFor(state: GuideState): Tip[] {
       tips.push({ command: 'open', why: `edit ${state.line!.name} in your editor, with its modules` });
       tips.push({ command: 'check', why: 'do the modules fit together?' });
       tips.push({ command: 'product new <name>', why: 'add a product to this line' });
-      tips.push({ command: 'line add <module>', why: 'use another module' });
+      tips.push({ command: 'add <module>', why: 'use another module' });
     }
     tips.push({ command: 'status', why: 'where this stands against LINEA' });
     return dedupe(tips).slice(0, 5);
@@ -148,7 +148,7 @@ export function tipsFor(state: GuideState): Tip[] {
 
   if (!state.signedIn) {
     if (state.mode === 'offline') {
-      tips.push({ command: 'line new <name>', why: 'start a line on this machine' });
+      tips.push({ command: 'ln new <name>', why: 'start a line on this machine' });
       tips.push({ command: 'mode server', why: 'connect to LINEA: your lines there, and git access' });
     } else {
       tips.push({ command: 'login', why: 'sign in to LINEA: your lines there, and git access' });
@@ -158,9 +158,9 @@ export function tipsFor(state: GuideState): Tip[] {
     tips.push({ command: 'doctor', why: 'check that git and an editor are in place' });
     return tips.slice(0, 5);
   }
-  tips.push({ command: 'line list', why: 'your lines, here and on LINEA' });
+  tips.push({ command: 'ln list', why: 'your lines, here and on LINEA' });
   tips.push({ command: 'get <line>', why: 'bring one to work on' });
-  tips.push({ command: 'line new <name>', why: 'make a new one on LINEA, here in one step' });
+  tips.push({ command: 'ln new <name>', why: 'make a new one on LINEA, here in one step' });
   if (state.spls) tips.push({ command: 'status', why: whereStand(state.spls) });
   tips.push({ command: 'module list', why: 'your modules, here and on your git host' });
   return tips.slice(0, 5);
@@ -178,11 +178,11 @@ export const EVERYDAY = [
   'status',
   'open',
   'check',
-  'line list',
-  'line new',
+  'ln list',
+  'ln new',
   'product new',
   'generate',
-  'line add',
+  'add',
   'module list',
   'login',
 ] as const;
