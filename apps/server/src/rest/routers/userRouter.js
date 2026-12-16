@@ -10,6 +10,8 @@ const userRouter = express.Router();
 const userController = Container.get(UserController)
 
 userRouter.post('/loginFromServiceToken', requireAuth, userController.loginUserFromId);
+// the git host refused the person's tokens to a service that works as them (the agents): they are renewed, with no session issued
+userRouter.post('/me/git-tokens/renew', requireAuth, userController.renewGitTokens);
 // a local account signs in with its password (before `/login/:host`, which is for the hosts that give a code)
 userRouter.post('/login/local', localLoginValidator, userController.loginLocal);
 // the people of this server, for an administrator

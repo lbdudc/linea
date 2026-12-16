@@ -35,7 +35,8 @@ const onResponseSuccess = (response) => {
 // Everything that fails at the same time shares one renewal (the host rotates the refresh token on each use).
 let renewing = null;
 const renewSession = () => {
-  renewing ??= api.post('/users/loginFromServiceToken')
+  // (the host refused the tokens: the server renews them, unless a renewal of a moment ago already did)
+  renewing ??= api.post('/users/loginFromServiceToken', { gitAuthFailed: true })
     .then(({ data }) => {
       setUserData(data);
       localStorage.setItem('token', data.token);

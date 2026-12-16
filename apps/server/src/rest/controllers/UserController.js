@@ -66,6 +66,12 @@ export default class UserController {
     this.#warmUp(userData._id);
   });
 
+  // (renewed only if the refusal did not come from a renewal of a moment ago: UserService.loginUserFromId)
+  renewGitTokens = asyncHandler(async (req, res) => {
+    await this.userService.loginUserFromId({ userId: req.userId, gitAuthFailed: true });
+    res.status(204).end();
+  });
+
   loginLocal = asyncHandler(async (req, res) => {
     // a password is not guessed at the speed of the server: failures are counted per person and address
     const attempt = { ip: req.ip, key: String(req.body.username).toLowerCase() };

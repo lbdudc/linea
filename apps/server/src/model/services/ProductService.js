@@ -1212,7 +1212,7 @@ export default class ProductService {
 
       const ci = await this.#ciOf({ git, token, product });
       // a token the host no longer accepts is renewed (a wait for the checks of a pipeline can outlast it)
-      const renewToken = async () => tokenFor(await Container.get(UserService).loginUserFromId({ userId }), hostOf(product));
+      const renewToken = async () => tokenFor(await Container.get(UserService).loginUserFromId({ userId, gitAuthFailed: true }), hostOf(product));
 
       // ── Stage 2 + 3: download line platform and old product (sequential) ────
       // The commit of the line this generation derives from, downloaded by that commit: it is what the zip of this version is
@@ -1506,7 +1506,7 @@ export default class ProductService {
       product.spec = normalizeProductSpec({ spec: deployed.spec });
       product.spec.basicData.version = version;
       const ci = await this.#ciOf({ git, token, product });
-      const renewToken = async () => tokenFor(await Container.get(UserService).loginUserFromId({ userId }), host);
+      const renewToken = async () => tokenFor(await Container.get(UserService).loginUserFromId({ userId, gitAuthFailed: true }), host);
       const lineRef = await git.getBranch({ token, id: line.repoId, branch: 'main' }).then((branch) => branch.lastCommit?.id ?? null).catch(() => null);
       const { lineOutput } = await downloadAndUnzipLine({ token, line, tmp, newVersion: version, log: silent, logError, git, ref: lineRef ?? undefined });
       const modular = await this.modularService.prepareDerivation({ token, userId, product, lineOutput, models: deployed.models });

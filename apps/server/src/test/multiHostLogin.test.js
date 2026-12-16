@@ -107,9 +107,11 @@ test('an identity can be removed, but not the host of the login itself', async (
   await expect(userService.unlinkIdentity({ userId: ana._id, host: 'gitlab' })).rejects.toMatchObject({ code: 'GIT_HOST_IS_OWN' });
 });
 
-test('renewing a login renews the tokens of every host, and the git credentials are of the host asked', async () => {
+test('renewing a login (when its tokens are due) renews the tokens of every host, and the git credentials are of the host asked', async () => {
   const ana = await userService.loginUserFromGitLab({ code: 'code-gl', host: 'gitlab' });
   await userService.linkIdentity({ userId: ana._id, host: 'github', code: 'code-gh' });
+  // (tokens just given are not renewed: these are made old enough to be)
+  await User.updateOne({ _id: ana._id }, { $set: { gitTokenRenewedAt: new Date(Date.now() - 2 * 3_600_000) } });
 
   const renewed = await userService.loginUserFromId({ userId: ana._id });
   expect(renewed.accessToken).toBe('gitlab-token-ana+');

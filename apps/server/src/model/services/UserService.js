@@ -19,6 +19,17 @@ import { getAdminUsernames } from '../connectors/properties.js';
  * resource by PermissionChecker, and the lines they get are the `spl`-topic
  * projects their own token can reach (LineService.findEnrolledLines).
  */
+// GitLab's access tokens last two hours: they are renewed when older than this. And a refusal of the host right after a renewal came
+// from that renewal (the request had the old tokens): they are not renewed again then.
+export const RENEW_AFTER_MS = 90 * 60_000;
+export const JUST_RENEWED_MS = 60_000;
+
+/** Whether the tokens of a person's git host are to be renewed now (`failed`: the host has just refused them). */
+export const gitTokensDue = (user, { failed = false, now = Date.now() } = {}) => {
+  const at = user?.gitTokenRenewedAt ? new Date(user.gitTokenRenewedAt).getTime() : 0;
+  return now - at > (failed ? JUST_RENEWED_MS : RENEW_AFTER_MS);
+};
+
 export default class UserService {
   dataSource = Container.get(DataSource);
   userRepository = Container.get(UserRepository);
@@ -28,12 +39,20 @@ export default class UserService {
   // refresh that has just been made is reused for a few seconds (a page asks for the session more than once as it opens).
   #logins = new Map();
 
-  loginUserFromId = ({ userId }) => {
+  /**
+   * The person, with their session restored. The tokens of their git host are renewed only when they need it: when they are about
+   * to run out (GitLab's last two hours), or when the host has just refused them (`gitAuthFailed`) and they were not renewed a moment
+   * ago (then the refusal came from that renewal, and the renewed tokens already work). Renewing them on every restore, as before,
+   * revoked them under the requests still using them, whose failures asked for another renewal, and so on.
+   */
+  loginUserFromId = ({ userId, gitAuthFailed = false, body } = {}) => {
+    const failed = gitAuthFailed === true || body?.gitAuthFailed === true;
     const key = String(userId);
     const known = this.#logins.get(key);
-    if (known && (known.running || Date.now() - known.at < 5_000)) return known.promise;
+    // (after a refusal of the host, a restore of a moment ago that did not renew is not reused)
+    if (known && (known.running || (!failed && Date.now() - known.at < 5_000))) return known.promise;
     const entry = { running: true, at: Date.now(), promise: null };
-    entry.promise = this.#refreshLogin({ userId }).then(
+    entry.promise = this.#refreshLogin({ userId, failed }).then(
       (user) => { entry.running = false; entry.at = Date.now(); return user; },
       (error) => { this.#logins.delete(key); throw error; },
     );
@@ -44,13 +63,19 @@ export default class UserService {
   // what the person changes about themselves (an account added, the profile) must show in the session they ask for next, not the one just renewed
   #forgetLogin = (userId) => this.#logins.delete(String(userId));
 
-  #refreshLogin = async ({ userId }) => {
+  #refreshLogin = async ({ userId, failed = false }) => {
     const session = await this.dataSource.startTransaction();
     let git;
     try {
       const user = await this.userRepository.findById(userId);
       if (!user) throw new UserNotFoundError();
       if (user.disabled) throw new IncorrectCredentialsError();
+
+      // their tokens still work: the session is restored without renewing them
+      if (!gitTokensDue(user, { failed })) {
+        await this.dataSource.commitTransaction(session);
+        return user;
+      }
 
       // their own host first (a failure there is a failed login), then the other hosts they signed in to (best effort: one that is
       // down or revoked must not log them out of LINEA)
@@ -72,6 +97,7 @@ export default class UserService {
 
       for (const identity of user.identities ?? []) await this.#refreshIdentity(identity);
 
+      user.gitTokenRenewedAt = new Date();
       await this.userRepository.save(user, { session });
       await this.dataSource.commitTransaction(session);
       return user;
@@ -447,6 +473,8 @@ export default class UserService {
       if (user.disabled) throw new IncorrectCredentialsError();
 
       setIdentity(user, host, { accessToken, refreshToken, username: userData.username, avatarUrl: userData.avatarUrl });
+      // tokens just given by their own host: nothing to renew for a while
+      if (hostOf(user) === host) user.gitTokenRenewedAt = new Date();
       if (hostOf(user) !== host) user.markModified('identities');
       if (user.avatarUrl === undefined) user.avatarUrl = userData.avatarUrl;
       const admins = getAdminUsernames();

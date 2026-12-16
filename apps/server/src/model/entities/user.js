@@ -86,6 +86,12 @@ const userSchema = new mongoose.Schema({
   refreshToken: {
     type: String,
     required: false,
+  },
+  // When the tokens of their own git host were last renewed. The host rotates them on each renewal and revokes the old ones, so a
+  // renewal breaks every request still using them: they are renewed only when they are about to run out (UserService).
+  gitTokenRenewedAt: {
+    type: Date,
+    required: false,
   }
 });
 
