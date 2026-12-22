@@ -92,6 +92,18 @@ const cleanLayouts = (layouts, metamodels) => {
 // resolve every module again. A write that this server makes to the line drops it. A change made somewhere else shows within the TTL.
 const lines = createRecent({ ttlMs: 30_000, limit: 200 });
 const forgetLine = (repoId) => lines.forget((key) => key.endsWith(`|${repoId}`));
+const rememberedFiles = (files) => {
+  const reads = new Map();
+  const lists = new Map();
+  const once = (cache, key, load) => {
+    if (!cache.has(key)) cache.set(key, load().catch((error) => { cache.delete(key); throw error; }));
+    return cache.get(key);
+  };
+  return {
+    read: (args) => once(reads, args.path, () => files.read(args)),
+    list: (args) => once(lists, args.dir, () => files.list(args)),
+  };
+};
 /** Something other than this service changed the line's repository (a plan branch merged into main): what it has remembered is stale. */
 export const forgetLineProject = forgetLine;
 
@@ -238,7 +250,7 @@ export default class ModularService {
 
   /** What a line says about itself (its manifest and lock), read from `ref` of its repository; `null` when it has no `spl.json`. */
   #context = async ({ token, userId, line, ref = 'main' }) => {
-    const files = repositoryFiles({ token, id: line.repoId, ref, host: hostOf(line) });
+    const files = rememberedFiles(repositoryFiles({ token, id: line.repoId, ref, host: hostOf(line) }));
     const splText = await readPackageText({ files, path: SPL_MANIFEST_PATH });
     if (splText === undefined) return null;
     const lockText = await readPackageText({ files, path: LOCK_PATH });

@@ -6,7 +6,7 @@ import ContextMenu from 'primevue/contextmenu'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'
-import { usePortfolio, ensureStatuses, cancelStatuses, ensureDeployments, loadCi } from 'src/composables/usePortfolio'
+import { usePortfolio, ensureStatusesOf, cancelStatuses, statusLoaded } from 'src/composables/usePortfolio'
 import { usePortfolioInbox } from 'src/composables/useAttentionInbox'
 import { modelTabs } from 'components/modules/modulesTab'
 import { reasonText } from 'src/utils/inboxReason'
@@ -81,13 +81,14 @@ const tree = computed(() => {
       path: `/lines/${line._id}`,
       tone: worstTone(needing.map((child) => child.tone)),
       need: needing.length,
+      known: own.every((p) => statusLoaded(p._id)),
       total: own.length,
       children,
     }
   }), ...deletedLines]
 })
 
-const needTotal = computed(() => inboxAll.value.length)
+const needTotal = computed(() => ((products.value || []).every((p) => p.lineDeleted || statusLoaded(p._id)) ? inboxAll.value.length : null))
 
 const currentProduct = computed(() => {
   const match = route.path.match(/^\/products\/([^/]+)/)
@@ -256,16 +257,6 @@ onBeforeUnmount(() => {
 
 const overlay = computed(() => narrow.value && !collapsed.value)
 
-// the dots and the badges are the health of every product: asked for a moment after the page itself has what it came for
-let statusesTimer = null
-async function askStatuses() {
-  await ensureStatuses()
-  await ensureDeployments()
-  await loadCi((products.value || []).map((p) => String(p._id)))
-}
-onBeforeUnmount(() => { clearTimeout(statusesTimer); cancelStatuses() })
-statusesTimer = setTimeout(askStatuses, 2500)
-
 function toggleCollapsed() {
   collapsed.value = !collapsed.value
   if (narrow.value) return
@@ -313,6 +304,22 @@ watch(
   },
   { immediate: true },
 )
+
+// the dots and the badges are the health of the products in sight (the open lines, the current one, or every one when they are filtered):
+// asked for a moment after the page itself has what it came for
+const inSight = computed(() => {
+  const everyLine = Boolean(filter.value.trim()) || scope.value === 'need'
+  return tree.value
+    .filter((line) => everyLine || isOpen(line) || line.id === currentLineId.value)
+    .flatMap((line) => line.children.map((child) => child.id))
+    .join(',')
+})
+let statusesTimer = null
+let statusesReady = false
+const askStatuses = () => { if (statusesReady && inSight.value) ensureStatusesOf(inSight.value.split(',')) }
+watch([inSight, () => route.path], askStatuses)
+onBeforeUnmount(() => { clearTimeout(statusesTimer); cancelStatuses() })
+statusesTimer = setTimeout(() => { statusesReady = true; askStatuses() }, 2500)
 
 const recents = computed(() => {
   const byId = new Map((products.value || []).map((p) => [String(p._id), p]))
@@ -540,7 +547,7 @@ const shown = (node, max = 24) => middleTruncate(node.label, node.reason ? 20 : 
           {{ $t('labels.explorer_scope_all') }} <span>{{ (products || []).filter((p) => !p.lineDeleted).length }}</span>
         </button>
         <button type="button" class="explorer__scope-option" :class="{ 'explorer__scope-option--on': scope === 'need' }" :aria-pressed="scope === 'need'" name="scope-need" @click="scope = 'need'">
-          {{ $t('labels.explorer_scope_need') }} <span>{{ needTotal }}</span>
+          {{ $t('labels.explorer_scope_need') }} <span v-if="needTotal !== null">{{ needTotal }}</span>
         </button>
       </div>
 
@@ -621,7 +628,7 @@ const shown = (node, max = 24) => middleTruncate(node.label, node.reason ? 20 : 
                   <span class="explorer__name explorer__name--line" :class="{ 'explorer__name--deleted': line.deleted }">{{ line.label }}</span>
                 </component>
                 <span v-if="line.deleted" class="explorer__deleted">{{ $t('labels.line_deleted') }}</span>
-                <span v-if="line.need" class="explorer__badge" :class="`explorer__badge--${line.tone}`" :title="$t('labels.explorer_scope_need')">{{ line.need }}</span>
+                <span v-if="line.need && line.known" class="explorer__badge" :class="`explorer__badge--${line.tone}`" :title="$t('labels.explorer_scope_need')">{{ line.need }}</span>
                 <span class="explorer__count">{{ line.total }}</span>
               </li>
               <template v-if="isOpen(line)">

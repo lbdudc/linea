@@ -1,4 +1,4 @@
-import { computed, getCurrentInstance, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import lineService from 'src/services/lineService'
 import productService from 'src/services/productService'
 import { formatDate } from 'src/services/utils'
@@ -201,6 +201,7 @@ export async function ensureDeployments() {
 /** Forgets the pending changes and pipelines that were loaded: the next ask loads them again (a generation ended, a refresh). */
 export function invalidateDeployments() {
   statusesAt = 0
+  for (const id of Object.keys(statusAtMap.value)) statusAtMap.value[id] = 0
   ciMap.value = {}
 }
 
@@ -229,6 +230,14 @@ async function loadSummary(prods, signal = statusesAbort.signal) {
   for (const map of [healthMap, conflictsMap, generationMap, deploymentsMap]) {
     for (const id of Object.keys(map.value)) if (!ids.includes(id)) delete map.value[id]
   }
+  await summarize(ids, signal)
+  // a run that was cancelled leaves the flags to whoever cancelled it (and to the run that replaced it)
+  if (signal.aborted) return
+  healthLoading.value = false
+  saveSnapshot()
+}
+
+async function summarize(ids, signal) {
   await runWithConcurrency(chunksOf(ids, STATUS_CHUNK), STATUS_PARALLEL, async (group) => {
     if (signal.aborted) return
     let summary = null
@@ -243,12 +252,32 @@ async function loadSummary(prods, signal = statusesAbort.signal) {
     if (summary?.pipelines) {
       for (const id of group) ciMap.value[id] = summary.pipelines[id] ?? { status: null, webUrl: null }
     }
+    if (summary) {
+      const at = Date.now()
+      for (const id of group) statusAtMap.value[id] = at
+    }
   })
-  // a run that was cancelled leaves the flags to whoever cancelled it (and to the run that replaced it)
-  if (signal.aborted) return
-  healthLoading.value = false
+}
+
+export const statusAtMap = ref({})
+const summarizing = new Set()
+
+/** Loads the statuses of these products (health, pending changes, last pipeline) when they were never loaded or are older than a minute. */
+export async function ensureStatusesOf(ids) {
+  const now = Date.now()
+  const due = [...new Set(ids.map(String))].filter((id) => !summarizing.has(id) && !(now - (statusAtMap.value[id] ?? 0) <= FRESH_MS))
+  if (!due.length) return
+  for (const id of due) summarizing.add(id)
+  try {
+    await summarize(due, statusesAbort.signal)
+  } finally {
+    for (const id of due) summarizing.delete(id)
+  }
   saveSnapshot()
 }
+
+/** Whether the statuses of this product were loaded since the app opened (what the snapshot brought does not count). */
+export const statusLoaded = (id) => String(id) in statusAtMap.value
 
 async function fetchHealth(ids, signal = statusesAbort.signal) {
   await runWithConcurrency(chunksOf(ids, STATUS_CHUNK), STATUS_PARALLEL, async (group) => {
@@ -453,9 +482,10 @@ export function usePortfolio({ statuses = true } = {}) {
 
 /** One line of the portfolio, its products and how many of them are failing: `idOf` is a getter, so it follows the route. */
 export function useLineProducts(idOf) {
-  const { lines, products } = usePortfolio()
+  const { lines, products } = usePortfolio({ statuses: false })
   const line = computed(() => (lines.value || []).find((l) => String(l._id) === idOf()))
   const own = computed(() => lineProducts(line.value))
+  watch(() => own.value.map((p) => String(p._id)).join(','), (ids) => { if (ids) ensureStatusesOf(ids.split(',')) }, { immediate: true })
   const failing = computed(() => own.value.filter((p) => healthOf(p).status === 'bad').length)
   return { line, own, failing }
 }

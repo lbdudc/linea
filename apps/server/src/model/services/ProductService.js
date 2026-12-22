@@ -60,7 +60,10 @@ const statuses = createRecent({ ttlMs: 45_000, limit: 2000 });
 const snapshots = createRecent({ ttlMs: 45_000, staleMs: 30 * 60_000, limit: 2000 });
 // the health of a product only changes with its spec or with the model of its line, and both forget it: it is kept longer
 const healths = createRecent({ ttlMs: 180_000, staleMs: 30 * 60_000, limit: 2000 });
+const NO_PIPELINES_MS = 10 * 60_000;
+const noPipelines = new Map();
 const forgetProduct = (id) => {
+  for (const key of noPipelines.keys()) if (key.endsWith(`|${id}`)) noPipelines.delete(key);
   statuses.forget((key) => key.endsWith(`|${id}`));
   snapshots.forget((key) => key.endsWith(`|${id}`));
   healths.forget((key) => key.endsWith(`|${id}`));
@@ -1973,8 +1976,10 @@ export default class ProductService {
   /** The state of the last pipeline of each of these products (one call to the git host each, kept for a short while). */
   getProductsPipelines = async ({ ids, userId }) => {
     const entries = await mapLimit(ids, STATUS_CONCURRENCY, async (id) => {
+      const key = `pipeline|${userId}|${id}`;
+      if ((noPipelines.get(key) ?? 0) > Date.now()) return [id, { status: null, webUrl: null }];
       try {
-        const pipeline = await statuses.get(`pipeline|${userId}|${id}`, async () => {
+        const pipeline = await statuses.get(key, async () => {
           const product = await this.productRepository.findById(id);
           if (!product) throw new ProductNotFoundError();
           const git = getGitProvider({ host: hostOf(product) });
@@ -1982,7 +1987,8 @@ export default class ProductService {
           return git.getLatestPipeline({ token: tokenFor(user, hostOf(product)), id: product.repo.id, ref: properties.git.defaultBranch });
         });
         return [id, { status: pipeline?.status ?? null, webUrl: pipeline?.webUrl ?? null }];
-      } catch {
+      } catch (error) {
+        if (error?.status === 403) noPipelines.set(key, Date.now() + NO_PIPELINES_MS);
         return [id, { status: null, webUrl: null }];
       }
     });

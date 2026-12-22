@@ -15,7 +15,7 @@ import GeneratePreviewDialog from '../components/generation/GeneratePreviewDialo
 import GenerationResultDialog from '../components/generation/GenerationResultDialog.vue'
 import { formatDate } from 'src/services/utils'
 import { offerRollbackUndo } from 'src/composables/useRollbackUndo';
-import { healthOf, healthMap, conflictsMap, deploymentsMap, ensureStatusesFor, ensureDeployments, invalidateDeployments } from 'src/composables/usePortfolio'
+import { healthOf, healthMap, conflictsMap, deploymentsMap, ensureStatusesFor, ensureStatusesOf, invalidateDeployments } from 'src/composables/usePortfolio'
 import { slotItems } from 'src/plugins/registry'
 import { pluginTabKey } from 'src/plugins/lineTabs'
 import LineOverview from 'components/line/LineOverview.vue'
@@ -179,7 +179,7 @@ export default {
     // a generation that ends changes what is saved-but-not-deployed: the tags are read again, once the queue has settled
     finishedGenerations() {
       invalidateDeployments()
-      ensureDeployments()
+      ensureStatusesOf((this.lineData.products ?? []).map((p) => p._id))
     },
     // the old addresses of the model and the modules (`?tab=model`, `?tab=modules`) lead to their own pages
     '$route.query.tab'() {

@@ -9,7 +9,7 @@ import type {
 import { ACCESS } from '../access.js'
 import { readRepositoryTemplates } from '../templates.js'
 import { pollDevice, startDevice } from '../device.js'
-import { createGitLabClient, isBranchAlreadyExistsError, type GitLabClient } from './client.js'
+import { createGitLabClient, isBranchAlreadyExistsError, withGitLabSlot, type GitLabClient } from './client.js'
 
 /**
  * GitLab, behind the `GitProvider` contract. Namespaces are groups, repositories are projects, change requests are merge requests.
@@ -171,6 +171,8 @@ export class GitLabProvider implements GitProvider {
     this.config = { ...config, url: config.url.replace(/\/+$/, '') }
     this.client = createGitLabClient({ url: this.config.url })
     this.session = new GitLabSession(this.config.url)
+    const execute = this.session.executeCommand.bind(this.session)
+    this.session.executeCommand = (command) => withGitLabSlot(() => execute(command))
   }
 
   private toRepository(project: Json): Repository {

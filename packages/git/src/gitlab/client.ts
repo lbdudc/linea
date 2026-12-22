@@ -22,27 +22,68 @@ interface Request {
   api?: string
 }
 
+const MAX_CONCURRENT = Number(process.env['LINEA_GITLAB_CONCURRENCY']) || 8
+const MAX_RATE_LIMIT_RETRIES = 3
+let active = 0
+const waiting: Array<() => void> = []
+
+const acquire = async (): Promise<void> => {
+  if (active < MAX_CONCURRENT) {
+    active += 1
+    return
+  }
+  await new Promise<void>((resolve) => waiting.push(resolve))
+}
+
+const release = (): void => {
+  const next = waiting.shift()
+  if (next) next()
+  else active -= 1
+}
+
+export const withGitLabSlot = async <T>(run: () => Promise<T>): Promise<T> => {
+  await acquire()
+  try {
+    return await run()
+  } finally {
+    release()
+  }
+}
+
+const retryDelayMs = (res: Response, attempt: number): number => {
+  const seconds = Number(res.headers.get('retry-after'))
+  return Math.min(Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 1000 * 2 ** attempt, 30000)
+}
+
 // Without a limit, a GitLab call that never gets a response (dropped connection, overloaded instance) hangs until the OS gives up:
 // that took 5+ minutes, showing only as a generic 500 with no clue which call stalled. Fail fast instead, as a proper GitLabError.
 const appFetch = async ({ url, token, method, path, body, json = true, api = 'api/v4' }: Request): Promise<Json> => {
-  const init: RequestInit = {
-    method,
-    headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    ...(body === undefined ? {} : { body: JSON.stringify(body) })
-  }
   let res: Response
-  const started = Date.now()
-  try {
-    res = await fetch(`${url}/${api}/${path}`, init)
-    // LINEA_GIT_TRACE=1: one line per GitLab call, to see where the time of a slow resolution goes
-    if (process.env['LINEA_GIT_TRACE']) console.log(`[gitlab] ${method} ${path.split('?')[0]} ${res.status} ${Date.now() - started}ms`)
-  } catch (error) {
-    const failure = error as Error
-    if (failure.name === 'TimeoutError' || failure.name === 'AbortError') {
-      throw new GitLabError(`GitLab request timed out after ${REQUEST_TIMEOUT_MS}ms: ${method} ${path}`)
+  for (let attempt = 0; ; attempt += 1) {
+    const init: RequestInit = {
+      method,
+      headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) })
     }
-    throw new GitLabError(failure.message ?? String(error))
+    await acquire()
+    const started = Date.now()
+    try {
+      res = await fetch(`${url}/${api}/${path}`, init)
+      // LINEA_GIT_TRACE=1: one line per GitLab call, to see where the time of a slow resolution goes
+      if (process.env['LINEA_GIT_TRACE']) console.log(`[gitlab] ${method} ${path.split('?')[0]} ${res.status} ${Date.now() - started}ms`)
+    } catch (error) {
+      const failure = error as Error
+      if (failure.name === 'TimeoutError' || failure.name === 'AbortError') {
+        throw new GitLabError(`GitLab request timed out after ${REQUEST_TIMEOUT_MS}ms: ${method} ${path}`)
+      }
+      throw new GitLabError(failure.message ?? String(error))
+    } finally {
+      release()
+    }
+    if (res.status !== 429 || attempt >= MAX_RATE_LIMIT_RETRIES) break
+    await res.body?.cancel()
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs(res, attempt)))
   }
   if (!json) return res
   if (res.ok) {

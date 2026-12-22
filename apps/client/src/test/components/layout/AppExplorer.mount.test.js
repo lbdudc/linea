@@ -14,9 +14,8 @@ vi.mock('src/composables/usePortfolio', async () => {
   const { ref } = await import('vue')
   return {
     usePortfolio: () => ({ lines: ref([LINE]), products: ref([PRODUCT, FAILING]) }),
-    ensureStatuses: () => Promise.resolve(),
-    ensureDeployments: async () => {},
-    loadCi: async () => {},
+    ensureStatusesOf: async () => {},
+    statusLoaded: () => true,
     deploymentsMap: ref({}),
     ciMap: ref({ 10: { status: 'failed', webUrl: null } }),
     cancelStatuses,

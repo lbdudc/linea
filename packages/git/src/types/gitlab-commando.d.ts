@@ -8,6 +8,7 @@ declare module 'gitlab-commando' {
   }
   export class GitLabSession {
     constructor(url: string)
+    executeCommand(command: unknown): Promise<any>
     rollback(): Promise<void>
     requestAccessToken(code: string, clientId: string | undefined, clientSecret: string | undefined, redirectUri: string): Promise<any>
     refreshAccessToken(refreshToken: string, clientId: string | undefined, clientSecret: string | undefined, redirectUri: string): Promise<any>
